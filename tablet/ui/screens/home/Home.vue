@@ -1,0 +1,125 @@
+<script lang="ts">
+let welcomed=false
+</script>
+<script setup lang="ts">
+import {useReader} from '../../../runtime/playback/reader.ts'
+import {ref,computed,onMounted,onUnmounted,watch} from 'vue'
+import {Volume2,VolumeX,Settings,Play,Map,Palette,Images,House,ChevronRight,Check,Star} from 'lucide-vue-next'
+import art from '../../../../界面效果图/03-沉浸式绘本首页.png'
+import {catalog,packFor,type Lesson} from '../../../../content/lessons/catalog.ts'
+import {dialogue as lines} from '../../../../content/common/dialogue.ts'
+import type {Library} from '../../../domain/session/model.ts'
+import Picture from '../../components/Picture.vue'
+const props=defineProps<{book:Library;map:boolean;locked:number[]}>()
+const emit=defineEmits<{open:[Lesson];page:['studio'|'gallery'|'map'|'home'|'family'];resume:[string]}>()
+const done=(n:number)=>props.book.sessions.some(s=>s.lesson===n&&s.finished)
+const recent=computed(()=>props.book.sessions.find(s=>!s.finished&&!props.locked.includes(s.lesson)))
+const next=computed(()=>catalog.find(p=>!done(p.lesson)&&!props.locked.includes(p.lesson)))
+const focus=computed(()=>recent.value?packFor(recent.value.lesson):next.value)
+const label=computed(()=>recent.value?'继续上课':!focus.value?'回顾课程':!props.book.sessions.length?'开始第一课':'开始第'+['','一','二','三'][focus.value.lesson]+'课')
+function go(){
+ clearNotice();reader.silence()
+ if(recent.value)emit('resume',recent.value.id)
+ else if(focus.value)emit('open',focus.value.lesson)
+ else emit('page','map')
+}
+const say=ref('')
+const reader=useReader()
+const {available,muted}=reader
+onMounted(()=>{
+ if(!props.map&&!welcomed){
+   welcomed=true
+   reader.say(lines.UI00.text)
+ }
+})
+function sound(){
+ if(muted.value||available.value)reader.mute()
+ if(!muted.value)greet('UI00')
+}
+let timer=0
+function clearNotice(){
+ clearTimeout(timer)
+ say.value=''
+}
+watch(()=>props.map,()=>{reader.silence();clearNotice()})
+watch(reader.reading,playing=>{if(!playing&&say.value&&!muted.value&&available.value)clearNotice()})
+onUnmounted(()=>clearTimeout(timer))
+function greet(id:string){
+ reader.say(lines[id].text)
+ say.value=lines[id].speaker+' · '+lines[id].text
+ clearTimeout(timer);timer=window.setTimeout(clearNotice,reader.reading.value?12000:5000)
+}
+</script>
+<template>
+ <div v-if="!map" class="storybook">
+  <button class="round settings" aria-label="家长工具" @click="clearNotice();reader.silence();emit('page','family')"><Settings/></button>
+  <button class="home-sound" :class="{round:available&&!muted}" :aria-label="muted?'打开声音':available?'关闭声音':'点我听声音'" @click="sound">
+   <VolumeX v-if="muted"/><Volume2 v-else/><span v-if="!available||muted">{{muted?'打开声音':'点我听声音'}}</span>
+  </button>
+  <div class="cover">
+   <div class="friends">
+    <img :src="art" draggable="false" alt="朵朵老师、米粒和糖糖在海底画画"/>
+    <button v-for="(name,i) in ['米粒','朵朵老师','糖糖']" :key="name" :aria-label="name" @click="greet(['UI02','UI01','UI03'][i])"/>
+   </div>
+   <div class="invite">
+    <small><Star fill="#ffe17a"/>朵朵美术<Star fill="#ffe17a"/></small>
+    <h1>小猫的海底派对</h1>
+    <div v-if="focus">第 {{focus.lesson}} 课 · {{focus.title}}</div>
+    <div v-else>海底故事画册</div>
+    <button class="primary" @click="go"><Play fill="currentColor"/>{{label}}</button>
+   </div>
+  </div>
+  <div v-if="say" class="notice" @click="say=''">{{say}}</div>
+  <nav><button @click="emit('page','map')"><Map/>全部课程</button><button @click="emit('page','studio')"><Palette/>自由画室</button><button @click="emit('page','gallery')"><Images/>我的画廊</button></nav>
+ </div>
+ <template v-else>
+  <header><button class="round" aria-label="回首页" @click="emit('page','home')"><House/></button><div class="heading"><span>故事地图</span>小猫的海底派对</div></header>
+  <div class="journey">
+   <button v-for="p of catalog" :key="p.lesson" :disabled="locked.includes(p.lesson)" @click="emit('open',p.lesson)">
+    <small>{{locked.includes(p.lesson)?'课包需要检查':recent?.lesson===p.lesson?'最近练习':next?.lesson===p.lesson?'推荐学习':done(p.lesson)?'学过啦':'自由探索'}}<Check v-if="done(p.lesson)"/></small>
+    <Picture :base="p.lesson"/><strong>{{p.lesson}} · {{p.title}}<ChevronRight/></strong>
+   </button>
+  </div>
+ </template>
+</template>
+<style scoped>
+.storybook{position:relative;flex:1;margin:max(-28px,min(-10px,-2.5vh)) -3vw max(-42px,min(-14px,-3.5vh));display:flex;flex-direction:column;isolation:isolate}
+.home-sound{position:absolute;left:2.5vw;top:2.5vh;z-index:2}
+.home-sound:not(.round){background:#fff9df;color:#154562;min-height:44px;border-radius:24px;padding:0 14px;box-shadow:0 3px #196b7950;font-size:clamp(14px,1.6vw,20px)}
+.settings{position:absolute;right:2.5vw;top:2.5vh;z-index:2}
+.cover{flex:1;position:relative;min-height:0}
+.friends{position:absolute;width:min(57vw,92vh);height:100%;left:0;bottom:0;overflow:hidden;mask-image:linear-gradient(90deg,#000 88%,transparent)}
+.friends img{height:147%;width:181%;object-fit:fill;position:absolute;top:0;left:0;pointer-events:none;mask-image:radial-gradient(ellipse 11% 13% at 55% 19%,transparent 35%,#000 63%),linear-gradient(#000 59%,transparent 68%);mask-composite:intersect;-webkit-mask-composite:source-in}
+.friends button{position:absolute;left:1%;bottom:10%;width:32%;height:52%;border-radius:50%}
+.friends button:nth-of-type(2){left:32%;bottom:36%}.friends button:last-child{left:64%}
+.invite{position:absolute;right:2%;top:9%;width:48%;height:90%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#123653;font-size:clamp(20px,2.6vw,55px);font-weight:900;gap:3.2vh}
+.invite small{font-size:.58em;display:flex;align-items:center;gap:.65em;letter-spacing:.25em;color:#126462}
+.invite small svg{width:1em;color:#fffce5}
+h1{font-size:1.98em;letter-spacing:.01em;line-height:1.12;margin:0;text-shadow:0 4px #fffbdf,0 0 20px #fffeeb;font-weight:1000}
+.invite button{font-size:1.07em;margin-top:1.2vh;letter-spacing:.08em;border-radius:3em;padding:.54em 1.28em;box-shadow:0 6px 0 #da8b1e,0 13px 20px #10445439!important}
+nav{display:flex;justify-content:center;background:#fff3db;gap:1.8vw;position:relative;padding:4.5vh 3.5vw 5vh;border-radius:48% 46% 0 0/10% 10% 0 0;box-shadow:0 -6px #ffffff88}
+nav button{flex:1;min-height:15vh;font-size:2.45vw;font-weight:900;gap:1vw;border:4px solid #fff7e6;border-radius:2.7vw;background:#c7f3d4;box-shadow:0 5px 0 #c5ad8990, inset 0 -5px #ffffff47}
+nav button:nth-child(2){background:#ffd5b9}nav button:last-child{background:#e1d4f8}
+nav svg{width:2.25em;height:2.25em;stroke-width:1.7;fill:#fff8cb;transform:rotate(-9deg);color:#1c8986}
+nav button:nth-child(2) svg{color:#b75a2a;fill:#ffed92}nav button:last-child svg{color:#7362b5;fill:#fff7d8}
+.journey{flex:1;display:flex;gap:3%;align-items:center;justify-content:center;overflow:auto;padding:3vh 1vw 5vh}
+.journey button{background:#fffdf6;flex-direction:column;width:30%;aspect-ratio:1/1.12;border-radius:2.5vw;box-shadow:0 7px #26759150;padding:1.2vw;gap:2vh;font-size:clamp(16px,2vw,38px);font-weight:800}
+.journey button:nth-child(2){margin-top:8vh}
+.journey strong,.journey small{display:flex;align-items:center}
+.journey small{color:#097467;background:#daf4eb;font-size:.68em;border-radius:2em;padding:.4em 1em;gap:6px}
+.journey .picture{flex:1;min-height:0;border-radius:1.3vw}
+@media(max-aspect-ratio:1/1){
+ .friends{width:100%;height:55%;mask-image:none;bottom:0}
+ .friends img{width:181%;height:147%}
+ .invite{width:100%;top:0;right:0;height:47%;gap:1.3vh;font-size:min(4.6vw,3.5vh)}
+ .invite small{display:none}
+ nav{padding:3vh 2vw}nav button{min-height:11vh;flex-direction:column;font-size:3.6vw;border-radius:4vw;border-width:2px}
+ .journey{flex-direction:column;justify-content:flex-start;gap:2vh}
+ .journey button{flex-direction:row;width:94%;aspect-ratio:3/1;min-height:18vh;border-radius:24px;padding:2vw;position:relative;gap:0}
+ .journey button:nth-child(2){margin:0}.journey .picture{flex:none;width:40%}.journey small{position:absolute;top:15%;left:43%}.journey strong{margin-top:8%}
+}
+@media (orientation:landscape) and (max-height:540px){.storybook{margin:-6px -2vw -10px}}
+@media(max-aspect-ratio:1/1){
+.friends{mask-image:linear-gradient(transparent,#000 10%)}
+}
+</style>

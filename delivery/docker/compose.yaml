@@ -1,0 +1,29 @@
+name: duoduo-classroom
+services:
+  classroom:
+    image: duoduo-classroom:v1.0
+    pull_policy: never
+    platform: linux/amd64
+    restart: unless-stopped
+    ports:
+      - "${CLASSROOM_IP:-127.0.0.1}:${CLASSROOM_PORT:-4173}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=8m,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    cpus: 0.25
+    pids_limit: 32
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/index.html"]
+      interval: 15s
+      start_period: 5s
+      timeout: 4s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "2m"
+        max-file: "2"

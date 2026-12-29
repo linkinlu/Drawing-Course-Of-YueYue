@@ -1,0 +1,90 @@
+import {catalog,lookup,packFor} from '../../../content/lessons/catalog.ts'
+import {palette} from '../../../content/lessons/L01/step.ts'
+import {inside} from '../../domain/drawing/paper.ts'
+import {uid,type Library} from '../../domain/session/model.ts'
+
+// Corruption detection for an offline family file, including on HTTP without SubtleCrypto.
+export function checksum(text:string){
+ let c=0xffffffff
+ for(const b of new TextEncoder().encode(text)){
+  c^=b
+  for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0)
+ }
+ return ((c^0xffffffff)>>>0).toString(16).padStart(8,'0')
+}
+export const empty=(b:Library)=>!b.works.length&&!b.sessions.length&&!b.imported
+export function validateBook(b:Library){
+ function check(ok:unknown,msg='备份记录不完整'){if(!ok)throw Error(msg)}
+ const key=(id:string)=>typeof id==='string'&&/^[0-9a-f]{32}$/.test(id)
+ const n=(x:number)=>Number.isSafeInteger(x)&&x>=0
+ check(b.format===1&&Array.isArray(b.sessions)&&Array.isArray(b.works)&&n(b.seq)&&b.skills&&typeof b.skills==='object','数据格式不兼容')
+ const works=new Map(b.works.map(a=>[a.id,a])),sessions=new Map(b.sessions.map(s=>[s.id,s]))
+ check(works.size===b.works.length&&sessions.size===b.sessions.length,'存在重复编号')
+ for(const s of b.sessions){
+  const p=packFor(s.lesson)
+  check(key(s.id)&&p&&p.version===s.version&&['tablet','paper'].includes(s.mode)&&s.positions[s.mode]&&s.attempts,'课次或课程版本不兼容')
+  for(const [mode,pos]of Object.entries(s.positions)){
+   const t=lookup(p,pos.scene)
+   check(t&&['tablet','paper'].includes(mode)&&n(pos.part)&&n(pos.helpCount)&&pos.part<=(t.checkpoint?1:0)&&
+    !(mode==='tablet'&&t.layout==='prep')&&!(mode==='paper'&&t.layout==='warmup')&&
+    (!pos.back||p.scenes.some(sc=>sc.id===pos.back)),'步骤无效')
+  }
+  for(const [rule,a]of Object.entries(s.attempts)){
+   check(p.scenes.some(t=>t.rule===rule)&&n(a.count)&&Array.isArray(a.seen)&&a.seen.every(i=>typeof i==='string')&&
+    a.count<=a.seen.length&&typeof a.feedback==='string'&&typeof a.allow==='boolean'&&typeof a.help==='boolean'&&typeof a.unsure==='boolean','练习记录损坏')
+  }
+  if(s.draft)check(works.get(s.draft)?.session===s.id&&works.get(s.draft)?.kind==='class','缺课堂画稿')
+  const scene=lookup(p,s.positions[s.mode]!.scene)!
+  check(!!s.result===(scene.layout==='finale')&&(!s.finished||scene===p.scenes.at(-1)),'尾声位置错误')
+  if(s.result){
+   const {kind,art}=s.result
+   check(['drawing','photo','paper_only','oral','no_art'].includes(kind)&&
+    (s.mode==='paper')===(kind==='photo'||kind==='paper_only')&&
+    (kind!=='oral'||s.lesson===3)&&(kind!=='no_art'||s.lesson!==3),'结局不匹配')
+   if(kind==='drawing'||kind==='photo'){
+    const a=works.get(art!)
+    check(a&&a.finished&&a.session===s.id&&a.kind===(kind==='drawing'?'class':'photo'),'缺少作品')
+   }else check(!art)
+  }
+ }
+ let points=0
+ for(const a of b.works){
+  check(key(a.id)&&n(a.rev)&&a.rev>0&&n(a.created)&&n(a.updated)&&typeof a.title==='string'&&typeof a.finished==='boolean'&&
+   ['free','class','photo'].includes(a.kind)&&[0,1,2,3].includes(a.base)&&Array.isArray(a.ops)&&n(a.cursor)&&a.cursor<=a.ops.length)
+  if(a.kind!=='free'){
+   const s=sessions.get(a.session!)
+   check(s&&s.lesson===a.base&&(a.finished?s.result?.art===a.id:s.draft===a.id),'作品归属错误')
+  }else check(!a.session)
+  if(a.source){
+   const src=works.get(a.source)
+   check(a.kind==='free'&&src?.kind==='class'&&src.finished&&a.base===src.base,'缺少副本来源')
+  }
+  if(a.kind==='photo')check(a.finished&&a.photo&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(a.photo)&&a.ops.length===0,'照片损坏')
+  else check(!a.photo)
+  const ids=new Set()
+  for(const op of a.ops){
+   check(key(op.id!)&&!ids.has(op.id)&&palette.includes(op.color)&&['draw','erase'].includes(op.kind)&&[6,11,24,42].includes(op.width)&&Array.isArray(op.segments)&&op.segments.length,'画笔数据错误')
+   ids.add(op.id)
+   for(const seg of op.segments){
+    check(Array.isArray(seg)&&seg.length)
+    for(const v of seg)check(++points<=3000000&&Number.isFinite(v.x)&&Number.isFinite(v.y)&&inside(v),'画纸坐标错误或备份过大')
+   }
+  }
+ }
+}
+const versions=()=>catalog.map(p=>p.lessonId+'@'+p.version)
+export function archive(book:Library,bases:string[]){
+ validateBook(book)
+ const data={format:'mili.web.1',id:uid(),time:Date.now(),versions:versions(),bases,book}
+ const file=JSON.stringify({data,crc:checksum(JSON.stringify(data))})
+ if(new Blob([file]).size>96000000)throw Error('文件超过本版 96 MB 上限')
+ return file
+}
+export function inspectArchive(raw:string,bases:string[]){
+ const {data,crc}=JSON.parse(raw)
+ if(!data||data.format!=='mili.web.1'||JSON.stringify(data.versions)!==JSON.stringify(versions()))throw Error('备份格式或课程版本不兼容')
+ if(crc!==checksum(JSON.stringify(data)))throw Error('文件校验失败，内容可能受损')
+ if(JSON.stringify(data.bases)!==JSON.stringify(bases))throw Error('底图不同，无法恢复')
+ validateBook(data.book)
+ return {key:data.id+'-'+crc,time:data.time as number,book:data.book as Library}
+}

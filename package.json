@@ -1,0 +1,35 @@
+{
+  "name": "mili-drawing",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "voices": "node --experimental-strip-types delivery/voice-list.mjs",
+    "prebuild": "node --experimental-strip-types delivery/voice-list.mjs --check",
+    "build": "vue-tsc --noEmit && vite build",
+    "test": "node --experimental-strip-types --test quality/contracts/*.test.ts",
+    "test:browser": "node quality/scenarios/web.mjs",
+    "lan": "node delivery/serve.mjs --lan",
+    "test:teaching": "node quality/scenarios/teaching.mjs",
+    "package:docker": "npm run build && node delivery/docker/package.mjs",
+    "test:docker": "node quality/scenarios/docker.mjs",
+    "test:layout": "node quality/scenarios/web-layout.mjs",
+    "test:m01": "node quality/scenarios/offline.mjs",
+    "test:voices": "node quality/scenarios/voice-playback.mjs",
+    "test:board": "node quality/scenarios/board-size.mjs"
+  },
+  "dependencies": {
+    "vue": "^3.5.17",
+    "lucide-vue-next": "^0.525.0"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3",
+    "@types/node": "^24.0.0",
+    "vue-tsc": "^3.0.5",
+    "vite": "^7.1.0",
+    "@vitejs/plugin-vue": "^6.0.0",
+    "vite-plugin-singlefile": "^2.3.0",
+    "playwright-core": "^1.55.0"
+  }
+}
