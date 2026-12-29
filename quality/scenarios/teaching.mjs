@@ -34,7 +34,6 @@ try{
    await page.goto(entry)
    await click('全部课程')
    await page.locator('.journey button').nth(n-1).click()
-   await click('平板上画')
  }
  const layout=async(label)=>{
    for(const [width,height] of [[1280,800],[800,1280],[844,390],[390,844],[1024,768]]){

@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import {computed,ref,watch,onMounted,onBeforeUnmount} from 'vue'
+import {drawMark,drawInk,composite,enclosed} from '../../domain/drawing/render.ts'
+import type {Brush} from '../../domain/drawing/paper.ts'
 import Kitten from './Kitten.vue'
 import {gap,inside,initial,inverse,middle,zoom,type Point,type Stroke} from '../../domain/drawing/paper.ts'
 import {step} from '../../../content/lessons/L01/step.ts'
-const props=defineProps<{ops:Stroke[];cursor:number;color:string;erase:boolean;locked:boolean;guide:boolean;demo:boolean;progress:number;showInk:boolean;help:boolean;size?:number;miniature?:boolean}>()
-const emit=defineEmits<{commit:[Stroke];busy:[boolean];input:[string,number];scaled:[number]}>()
+const props=defineProps<{ops:Stroke[];cursor:number;color:string;erase:boolean;locked:boolean;guide:boolean;demo:boolean;progress:number;showInk:boolean;help:boolean;size?:number;miniature?:boolean;brush?:Brush;fill?:boolean}>()
+const emit=defineEmits<{commit:[Stroke];tip:[string];busy:[boolean];input:[string,number];scaled:[number]}>()
 const layer=ref<HTMLCanvasElement>(), area=ref<HTMLElement>()
 const view=ref(initial())
 const transform=computed(()=> 'translate('+view.value.x/10+'%,'+view.value.y/7.5+'%) scale('+view.value.k+')')
@@ -15,33 +17,53 @@ let draft:Stroke|undefined, left=false, gesture=false, owner=-1, pen=false
 let pinch:{view:ReturnType<typeof initial>;mid:Point;dist:number}|undefined
 const fingers=new Map<number,Point>()
 let frame=0
+let cache:HTMLCanvasElement|undefined
+let filling=false,version=0
 function paint(){
-  frame=0
-  const ctx=layer.value?.getContext('2d')
-  if(!ctx)return
-  const scale=ctx.canvas.width/1000;ctx.setTransform(scale,0,0,scale,0,0);ctx.clearRect(0,0,1000,750)
-  ctx.lineCap='round';ctx.lineJoin='round'
-  function stroke(s:Stroke){
-    ctx!.globalCompositeOperation=s.kind==='draw'?'source-over':'destination-out'
-    ctx!.strokeStyle=s.color;ctx!.fillStyle=s.color;ctx!.lineWidth=s.width
-    for(const points of s.segments){
-      const p=points[0];ctx!.beginPath()
-      if(points.length===1){ctx!.arc(p.x,p.y,s.width/2,0,Math.PI*2);ctx!.fill();continue}
-      ctx!.moveTo(p.x,p.y)
-      for(let i=1;i<points.length;i++)ctx!.lineTo(points[i].x,points[i].y)
-      ctx!.stroke()
-    }
-  }
-  for(let i=0;i<props.cursor;i++)stroke(props.ops[i])
-  if(draft)stroke(draft)
+ frame=0
+ const canvas=layer.value
+ if(!canvas)return
+ const ctx=canvas.getContext('2d')!
+ ctx.clearRect(0,0,canvas.width,canvas.height)
+ if(draft&&draft.kind!=='fill'){
+   if(!cache){
+     cache=document.createElement('canvas')
+     cache.width=canvas.width;cache.height=canvas.height
+     drawInk(cache,props.ops,props.cursor)
+   }
+   ctx.drawImage(cache,0,0)
+   ctx.save();ctx.scale(canvas.width/1000,canvas.height/750)
+   drawMark(ctx,draft);ctx.restore()
+ }else{
+   cache=undefined
+   drawInk(canvas,props.ops,props.cursor)
+ }
+}
+async function picture(width=2000){
+ if(frame)cancelAnimationFrame(frame)
+ paint()
+ const svg=area.value?.querySelector<SVGSVGElement>('.sheet > svg:first-child')||undefined
+ return composite(svg,layer.value!,width)
+}
+async function bucket(op:Stroke){
+ const ticket=++version
+ filling=true;emit('busy',true)
+ try{
+   const canvas=await picture(1000)
+   if(ticket!==version||props.locked)return
+   const runs=enclosed(canvas,op.segments[0][0],op.color)
+   if(typeof runs==='string')emit('tip',runs)
+   else emit('commit',{...op,runs})
+ }catch{if(ticket===version)emit('tip','UV7')}
+ finally{if(ticket===version){filling=false;emit('busy',false)}}
 }
 function update(){if(!frame)frame=requestAnimationFrame(paint)}
 function reset(){view.value=initial();emit('scaled',1)}
 function cancel(){
-  draft=undefined;pinch=undefined;gesture=pen=false;owner=-1;fingers.clear();emit('busy',false);update()
+  version++;filling=false;cache=undefined;draft=undefined;pinch=undefined;gesture=pen=false;owner=-1;fingers.clear();emit('busy',false);update()
 }
-defineExpose({reset,cancel,hasInk})
-watch(()=>[props.cursor,props.ops],update)
+defineExpose({reset,cancel,hasInk,picture})
+watch(()=>[props.cursor,props.ops],()=>{cache=undefined;update()})
 watch(()=>props.locked,locked=>{if(locked)cancel()})
 let sheetWidth=0
 function fit(){
@@ -56,13 +78,13 @@ function fit(){
 }
 const resize=new ResizeObserver(fit)
 onMounted(()=>{fit();resize.observe(area.value!.parentElement!);update()})
-onBeforeUnmount(()=>{resize.disconnect();cancelAnimationFrame(frame)})
+onBeforeUnmount(()=>{version++;resize.disconnect();cancelAnimationFrame(frame)})
 function local(e:PointerEvent){
   const r=area.value!.getBoundingClientRect()
   return {x:(e.clientX-r.left)*1000/r.width,y:(e.clientY-r.top)*750/r.height}
 }
 function down(e:PointerEvent){
-  if (props.locked||e.button!==0||pen||gesture||fingers.size>=2)return
+  if (props.locked||filling||e.button!==0||pen||gesture||fingers.size>=2)return
   if(e.pointerType==='pen'&&fingers.size)cancel()
   // The first tap can precede ResizeObserver when leaving a split view.
   if(!fingers.size)fit()
@@ -78,7 +100,7 @@ function down(e:PointerEvent){
   owner=e.pointerId;pen=e.pointerType==='pen';left=false
   const pos=inverse(p,view.value)
   if(!inside(pos))return
-  draft={kind:props.erase?'erase':'draw',color:props.color,width:props.erase?42:(props.size??11),segments:[[pos]]}
+  draft={kind:props.erase?'erase':props.fill?'fill':'draw',brush:props.erase||props.fill?undefined:props.brush,color:props.color,width:props.erase?42:(props.size??11),segments:[[pos]]}
   update()
 }
 function move(e:PointerEvent){
@@ -90,7 +112,7 @@ function move(e:PointerEvent){
     view.value=zoom(pinch.view,pinch.mid,middle(u,v),gap(u,v)/pinch.dist)
     emit('scaled',view.value.k);return
   }
-  if(!draft||e.pointerId!==owner||gesture)return
+  if(!draft||draft.kind==='fill'||e.pointerId!==owner||gesture)return
   const pt=inverse(raw,view.value)
   if(!inside(pt)){left=true;return}
   const seg=draft.segments[draft.segments.length-1]
@@ -106,7 +128,15 @@ function hasInk(){
 }
 function up(e:PointerEvent){
   if(!fingers.has(e.pointerId))return
-  if(!gesture&&draft&&owner===e.pointerId){move(e);emit('commit',draft)}
+  if(!gesture&&draft&&owner===e.pointerId){
+    if(draft.kind==='fill'){
+      const op=draft,here=inverse(local(e),view.value)
+      cancel()
+      if(inside(here)&&gap(here,op.segments[0][0])*view.value.k<28)void bucket(op)
+      return
+    }
+    move(e);emit('commit',draft)
+  }
   fingers.delete(e.pointerId);pinch=undefined
   if(!fingers.size)cancel()
 }

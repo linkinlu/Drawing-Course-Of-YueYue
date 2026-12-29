@@ -4,19 +4,27 @@ let welcomed=false
 <script setup lang="ts">
 import {useReader} from '../../../runtime/playback/reader.ts'
 import {ref,computed,onMounted,onUnmounted,watch} from 'vue'
-import {Volume2,VolumeX,Settings,Play,Map,Palette,Images,House,ChevronRight,Check,Star} from 'lucide-vue-next'
+import {Volume2,VolumeX,Settings,Play,Map,Palette,Images,House,ChevronLeft,ChevronRight,Check,Star} from 'lucide-vue-next'
 import art from '../../../../界面效果图/03-沉浸式绘本首页.png'
 import {catalog,packFor,type Lesson} from '../../../../content/lessons/catalog.ts'
 import {dialogue as lines} from '../../../../content/common/dialogue.ts'
-import type {Library} from '../../../domain/session/model.ts'
+import {completed,type Library} from '../../../domain/session/model.ts'
+import {chapters,stamps} from '../../../../content/lessons/voyage.ts'
+import VoyageCard from '../../components/VoyageCard.vue'
 import Picture from '../../components/Picture.vue'
 const props=defineProps<{book:Library;map:boolean;locked:number[]}>()
 const emit=defineEmits<{open:[Lesson];page:['studio'|'gallery'|'map'|'home'|'family'];resume:[string]}>()
-const done=(n:number)=>props.book.sessions.some(s=>s.lesson===n&&s.finished)
-const recent=computed(()=>props.book.sessions.find(s=>!s.finished&&!props.locked.includes(s.lesson)))
+const done=(n:number)=>props.book.sessions.some(s=>s.lesson===n&&completed(s))
+const recent=computed(()=>props.book.sessions.find(s=>!completed(s)&&!props.locked.includes(s.lesson)))
 const next=computed(()=>catalog.find(p=>!done(p.lesson)&&!props.locked.includes(p.lesson)))
 const focus=computed(()=>recent.value?packFor(recent.value.lesson):next.value)
-const label=computed(()=>recent.value?'继续上课':!focus.value?'回顾课程':!props.book.sessions.length?'开始第一课':'开始第'+['','一','二','三'][focus.value.lesson]+'课')
+const chapter=ref(Math.floor(((focus.value?.lesson||1)-1)/3))
+const phases=['海底到恐龙谷','彩虹与星空','动物观察','生活写生','独立创作']
+const group=computed(()=>Math.floor(chapter.value/4))
+const section=computed(()=>chapters.map((title,i)=>({title,i})).slice(group.value*4,group.value*4+4))
+const selected=computed(()=>catalog.slice(3*chapter.value,3*chapter.value+3))
+const pageTitle=computed(()=>focus.value?chapters[Math.floor((focus.value.lesson-1)/3)]:'我的小画展')
+const label=computed(()=>recent.value?'继续上课':!focus.value?'回顾课程':'开始第 '+focus.value.lesson+' 课')
 function go(){
  clearNotice();reader.silence()
  if(recent.value)emit('resume',recent.value.id)
@@ -29,7 +37,7 @@ const {available,muted}=reader
 onMounted(()=>{
  if(!props.map&&!welcomed){
    welcomed=true
-   reader.say(lines.UI00.text)
+   reader.say((props.book.sessions.length?lines.UV15:lines.UI00).text)
  }
 })
 function sound(){
@@ -41,7 +49,10 @@ function clearNotice(){
  clearTimeout(timer)
  say.value=''
 }
-watch(()=>props.map,()=>{reader.silence();clearNotice()})
+watch(()=>props.map,map=>{
+ reader.silence();clearNotice()
+ if(map){chapter.value=Math.floor(((focus.value?.lesson||1)-1)/3);reader.say(lines.UV15.text)}
+})
 watch(reader.reading,playing=>{if(!playing&&say.value&&!muted.value&&available.value)clearNotice()})
 onUnmounted(()=>clearTimeout(timer))
 function greet(id:string){
@@ -63,9 +74,9 @@ function greet(id:string){
    </div>
    <div class="invite">
     <small><Star fill="#ffe17a"/>朵朵美术<Star fill="#ffe17a"/></small>
-    <h1>小猫的海底派对</h1>
+    <h1>{{pageTitle}}</h1>
     <div v-if="focus">第 {{focus.lesson}} 课 · {{focus.title}}</div>
-    <div v-else>海底故事画册</div>
+    <div v-else>我的故事画册</div>
     <button class="primary" @click="go"><Play fill="currentColor"/>{{label}}</button>
    </div>
   </div>
@@ -73,11 +84,18 @@ function greet(id:string){
   <nav><button @click="emit('page','map')"><Map/>全部课程</button><button @click="emit('page','studio')"><Palette/>自由画室</button><button @click="emit('page','gallery')"><Images/>我的画廊</button></nav>
  </div>
  <template v-else>
-  <header><button class="round" aria-label="回首页" @click="emit('page','home')"><House/></button><div class="heading"><span>故事地图</span>小猫的海底派对</div></header>
-  <div class="journey">
-   <button v-for="p of catalog" :key="p.lesson" :disabled="locked.includes(p.lesson)" @click="emit('open',p.lesson)">
+  <header><button class="round" aria-label="回首页" @click="emit('page','home')"><House/></button><div class="heading"><span>故事地图</span>{{phases[group]}} · {{group+1}} / {{phases.length}}</div></header>
+  <div class="chapters">
+   <button class="turn" aria-label="上一组故事" :disabled="!group" @click="chapter=group*4-1"><ChevronLeft/></button>
+   <button v-for="{title,i} in section" :key="title" :aria-pressed="chapter===i" @click="chapter=i">
+    <span aria-hidden="true">{{stamps[i]}}</span>{{title}}
+   </button>
+   <button class="turn" aria-label="下一组故事" :disabled="group+1===phases.length" @click="chapter=group*4+4"><ChevronRight/></button>
+  </div>
+  <div class="journey" :key="chapter">
+   <button v-for="p of selected" :key="p.lesson" :disabled="locked.includes(p.lesson)" @click="emit('open',p.lesson)">
     <small>{{locked.includes(p.lesson)?'课包需要检查':recent?.lesson===p.lesson?'最近练习':next?.lesson===p.lesson?'推荐学习':done(p.lesson)?'学过啦':'自由探索'}}<Check v-if="done(p.lesson)"/></small>
-    <Picture :base="p.lesson"/><strong>{{p.lesson}} · {{p.title}}<ChevronRight/></strong>
+    <Picture v-if="p.lesson<=3" :base="p.lesson"/><div v-else class="picture"><VoyageCard :lesson="p.lesson"/></div><strong>{{p.lesson}} · {{p.title}}<ChevronRight/></strong>
    </button>
   </div>
  </template>
@@ -102,8 +120,15 @@ nav button{flex:1;min-height:15vh;font-size:2.45vw;font-weight:900;gap:1vw;borde
 nav button:nth-child(2){background:#ffd5b9}nav button:last-child{background:#e1d4f8}
 nav svg{width:2.25em;height:2.25em;stroke-width:1.7;fill:#fff8cb;transform:rotate(-9deg);color:#1c8986}
 nav button:nth-child(2) svg{color:#b75a2a;fill:#ffed92}nav button:last-child svg{color:#7362b5;fill:#fff7d8}
-.journey{flex:1;display:flex;gap:3%;align-items:center;justify-content:center;overflow:auto;padding:3vh 1vw 5vh}
-.journey button{background:#fffdf6;flex-direction:column;width:30%;aspect-ratio:1/1.12;border-radius:2.5vw;box-shadow:0 7px #26759150;padding:1.2vw;gap:2vh;font-size:clamp(16px,2vw,38px);font-weight:800}
+.chapters{display:flex;justify-content:center;gap:1vw;margin-top:1.8vh}
+.chapters button{gap:.4em;padding:.5em .85em;color:#25526a;background:#fffaf1;border-radius:2em;font-size:clamp(13px,1.75vw,26px);font-weight:800;min-height:44px}
+.chapters .turn{min-width:44px;flex:0 0 44px;padding:0}
+.chapters button:not(.turn){padding:.45em .58em;font-size:clamp(11px,1.6vw,24px)}
+.chapters span{font-size:1.38em}
+.chapters button[aria-pressed=true]{background:#ffdf73;box-shadow:0 4px #e89929}
+@media(max-width:640px){.chapters button{flex-direction:column;flex:1;padding:4px 2px}}
+.journey{flex:1;min-height:0;display:flex;gap:3%;align-items:center;justify-content:center;overflow:auto;padding:3vh 1vw 5vh}
+.journey button{background:#fffdf6;flex-direction:column;width:min(30%,49vh);aspect-ratio:1/1.12;border-radius:2.5vw;box-shadow:0 7px #26759150;padding:1.2vw;gap:2vh;font-size:clamp(16px,2vw,38px);font-weight:800}
 .journey button:nth-child(2){margin-top:8vh}
 .journey strong,.journey small{display:flex;align-items:center}
 .journey small{color:#097467;background:#daf4eb;font-size:.68em;border-radius:2em;padding:.4em 1em;gap:6px}

@@ -28,7 +28,7 @@ export function visible(ops:Stroke[],step:string){
       mask.get(k)!.push({...p,radius})
      }
    }
-  }else if(op.step===step){
+  }else if(op.kind==='draw'&&op.step===step){
    for(const seg of op.segments){
     const chunks:Point[][]=[[]]
     let cut=false

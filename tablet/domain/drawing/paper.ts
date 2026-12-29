@@ -1,5 +1,7 @@
 export type Point = { x:number; y:number }
-export type Stroke = { id?:string; step?:string; kind:'draw'|'erase'; color:string; width:number; segments:Point[][] }
+export const brushes=['ink','pencil','crayon','water','marker'] as const
+export type Brush=typeof brushes[number]
+export type Stroke = { id?:string; step?:string; kind:'draw'|'erase'|'fill'; brush?:Brush; runs?:number[]; color:string; width:number; segments:Point[][] }
 export type View = { k:number; x:number; y:number }
 export const initial = ():View => ({k:1,x:0,y:0})
 export const inverse = (p:Point,v:View):Point => ({x:(p.x-v.x)/v.k, y:(p.y-v.y)/v.k})

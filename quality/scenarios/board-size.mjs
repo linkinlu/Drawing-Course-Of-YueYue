@@ -41,7 +41,6 @@ try{
  await page.setViewportSize({width:1280,height:800})
  await page.goto(entry);await click('全部课程')
  await page.locator('.journey button').nth(1).click()
- await click('平板上画')
  await click('下一步');await click('下一步');await click('下一步');await click('我来画')
  await measure('guided')
  await click('帮帮我');await click('我来画');await click('先往下看');await click('我来画')

@@ -1,10 +1,10 @@
 from pathlib import Path
-import sys, csv, re, subprocess, time
+import os, sys, csv, re, subprocess, time
 import numpy as np
 import sherpa_onnx as sh
 d='quality/.tmp/kokoro-int8-multi-lang-v1_1/'
 kok=sh.OfflineTtsKokoroModelConfig(model=d+'model.int8.onnx', voices=d+'voices.bin', tokens=d+'tokens.txt',lexicon=d+'lexicon-zh.txt',data_dir=d+'espeak-ng-data',dict_dir=d+'dict',lang='zh')
-tts=sh.OfflineTts(sh.OfflineTtsConfig(model=sh.OfflineTtsModelConfig(kokoro=kok,num_threads=3),max_num_sentences=1))
+tts=sh.OfflineTts(sh.OfflineTtsConfig(model=sh.OfflineTtsModelConfig(kokoro=kok,num_threads=int(os.environ.get('TTS_THREADS','3'))),max_num_sentences=1))
 def render(txt,sid,speed):
     raw=tts.generate(txt,sid=sid,speed=speed)
     assert raw.sample_rate==24000

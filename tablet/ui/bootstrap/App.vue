@@ -1,10 +1,10 @@
 <script setup lang="ts">
+import {dialogue as lines} from '../../../content/common/dialogue.ts'
 import {useReader} from '../../runtime/playback/reader.ts'
-import {lines} from '../../../content/common/lines.ts'
-import {ref,computed,watch,shallowRef,onMounted,onUnmounted} from 'vue'
-import {House,X,Tablet,FileImage,Play,Trash2,Plus,Pencil,RefreshCw} from 'lucide-vue-next'
-import {begin,detach,findArt,newArt,touch,current,type Art,type Session} from '../../domain/session/model.ts'
-import {catalog,packFor,type Lesson,type Mode} from '../../../content/lessons/catalog.ts'
+import {watch,ref,computed,shallowRef,onMounted,onUnmounted} from 'vue'
+import {House,X,Play,Trash2,Plus,Pencil,RefreshCw,Download,Check} from 'lucide-vue-next'
+import {begin,detach,findArt,newArt,touch,completed,resumeTablet,tabletPosition,type Art,type Session} from '../../domain/session/model.ts'
+import {catalog,packFor,lookup,type Lesson} from '../../../content/lessons/catalog.ts'
 import {inspect} from '../../domain/course/validate.ts'
 import {libraryPort} from '../../adapters/preview/library.ts'
 import {useLibrary} from '../../application/creation/library.ts'
@@ -12,6 +12,7 @@ import Home from '../screens/home/Home.vue'
 import Ocean from '../components/Ocean.vue'
 import Workspace from '../screens/classroom/Workspace.vue'
 import Family from '../screens/family/Family.vue'
+import AlbumShelf from '../components/AlbumShelf.vue'
 import Picture from '../components/Picture.vue'
 const sandbox=location.hash==='#restore'
 const lib=useLibrary(libraryPort(sandbox?'check':'family'))
@@ -21,34 +22,80 @@ type Page='home'|'map'|'lesson'|'studio'|'gallery'
 const page=ref<Page>('home'),modal=ref(''),lesson=ref<Lesson>(1),sid=ref(''),artId=ref('')
 const studio=shallowRef<Art>()
 const chosen=computed(()=>findArt(book.value,artId.value))
-const resumes=computed(()=>book.value.sessions.filter(s=>s.lesson===lesson.value&&!s.finished))
+const resumes=computed(()=>book.value.sessions.filter(s=>s.lesson===lesson.value&&!completed(s)))
 const filter=ref('全部')
-const groups=['全部','课堂','自由创作','纸上作品','未完成']
-const works=computed(()=>book.value.works.filter(a=>filter.value==='全部'||filter.value===groups[({class:1,free:2,photo:3})[a.kind]]||filter.value==='未完成'&&!a.finished))
+const groups=['全部','故事绘本','课堂','自由创作','未完成']
+const openChapter=ref<number>()
+function openBook(n:number){
+ navigate('gallery')
+ openChapter.value=n
+ filter.value='故事绘本'
+}
+const gallery=computed(()=>book.value.works.filter(a=>a.kind!=='photo'))
+const works=computed(()=>gallery.value.filter(a=>filter.value==='全部'||filter.value===(a.kind==='class'?'课堂':'自由创作')||filter.value==='未完成'&&!a.finished))
 function navigate(to:Page|'family'){
  if(to==='family'){modal.value='family';return}
  modal.value='';page.value=to
- if(to==='gallery')filter.value='全部'
+ if(to==='gallery'){filter.value='全部';openChapter.value=undefined}
  if(to==='studio')studio.value=newArt(0,'自由创作')
 }
-const choice=useReader()
-watch(modal,m=>m==='mode'?choice.say(lines.G01.text):choice.silence())
-function choose(n:Lesson){lesson.value=n;modal.value='mode'}
-async function start(n:Lesson,mode:Mode,entry:Session['entry']='direct'){
+function choose(n:Lesson){
+ if(blocking.value)return
+ lesson.value=n
+ if(resumes.value.length)modal.value='resume'
+ else void start(n)
+}
+async function start(n:Lesson,entry:Session['entry']='direct'){
  if(locked.includes(n)){modal.value='missing';return}
- const s=begin(n,mode,entry)
+ const s=begin(n,'tablet',entry)
  if(await transact(b=>touch(b,s))){sid.value=s.id;navigate('lesson')}
 }
-async function resume(id:string,tablet=false){
+async function resume(id:string){
  const src=book.value.sessions.find(x=>x.id===id)
- if(!src||src.finished||locked.includes(src.lesson)||src.version!==packFor(src.lesson).version){modal.value='missing';return}
+ if(!src||completed(src)||locked.includes(src.lesson)||src.version!==packFor(src.lesson).version){modal.value='missing';return}
  if(await transact(b=>{
   const s=b.sessions.find(x=>x.id===id)!
-  if(tablet&&!s.result&&s.positions.tablet)s.mode='tablet'
+  resumeTablet(s)
   touch(b,s)
  })){sid.value=id;navigate('lesson')}
 }
-function view(a:Art){artId.value=a.id;modal.value='view'}
+const picture=ref<InstanceType<typeof Picture>>()
+const suggestions=['🌈 彩虹的旅行','⭐ 星星的秘密','🌸 花朵的梦','🐾 我的好朋友','🍰 甜甜的一天','🦕 恐龙的家']
+const title=ref(''),renaming=ref(false),exporting=ref(false),exportError=ref(false)
+const reader=useReader()
+watch([page,modal,filter],([to,m,tab],[from])=>{
+ reader.silence()
+ if(to==='gallery'&&tab==='故事绘本'){
+   if(openChapter.value===undefined&&gallery.value.some(a=>a.kind==='class'&&a.finished))reader.say(lines.VB01.text)
+   return
+ }
+ const prompt=m==='resume'?'UV14':m==='view'?'UV13':!m&&to==='gallery'&&from!==to?(from==='studio'?'G14':'UV12'):''
+ if(prompt)reader.say(lines[prompt].text)
+})
+watch(error,e=>{if(e&&ready.value)reader.say(lines.G15.text)})
+function view(a:Art){
+ artId.value=a.id;title.value=a.title;renaming.value=false;exportError.value=false;modal.value='view'
+}
+async function rename(){
+ const name=title.value.trim(),id=artId.value
+ if(!name||name.length>32||blocking.value)return
+ if(await transact(b=>{
+   b.works=b.works.map(a=>a.id===id?{...a,title:name,updated:Date.now(),rev:a.rev+1}:a)
+ }))renaming.value=false
+}
+async function savePicture(){
+ if(exporting.value||!picture.value||!chosen.value)return
+ exporting.value=true;exportError.value=false
+ const name=chosen.value.title.replace(/[<>:"/\\|?*]/g,'_')
+ try{
+   const url=URL.createObjectURL(await picture.value.png())
+   const link=document.createElement('a')
+   link.href=url;link.download=name+'.png'
+   document.body.appendChild(link);link.click();link.remove()
+   window.setTimeout(()=>URL.revokeObjectURL(url),60000)
+ }catch{exportError.value=true}
+ finally{exporting.value=false}
+}
 async function edit(){
  let a=chosen.value!
  if(a.kind==='photo')return
@@ -56,7 +103,7 @@ async function edit(){
    a={...newArt(a.base,a.title+' · 新画'),ops:a.ops.slice(0,a.cursor),cursor:a.cursor,source:a.id}
  }else if(a.kind==='class'){
    const s=book.value.sessions.find(x=>x.id===a.session)!
-   if(!s.finished){await resume(s.id,true);return}
+   if(!completed(s)){await resume(s.id);return}
    if(!await transact(b=>detach(b,a.id)))return
    a=findArt(book.value,a.id)!
  }
@@ -79,16 +126,17 @@ onUnmounted(()=>window.removeEventListener('beforeunload',unload))
  <span class="area-tag" v-if="sandbox">独立恢复区</span>
  <template v-if="ready">
   <Home v-if="page==='home'||page==='map'" :map="page==='map'" :book="book" :locked="locked" @page="navigate" @open="choose" @resume="resume"/>
-  <Workspace v-else-if="page==='lesson'||page==='studio'" :key="page==='lesson'?sid:studio!.id" :lib="lib" :sid="page==='lesson'?sid:undefined" :studio="page==='studio'?studio:undefined" @leave="navigate" @next="(n,m,alt)=>start(n,m,alt?'alternate':'next')"/>
+  <Workspace v-else-if="page==='lesson'||page==='studio'" :key="page==='lesson'?sid:studio!.id" :lib="lib" :sid="page==='lesson'?sid:undefined" :studio="page==='studio'?studio:undefined" @leave="navigate" @album="openBook" @next="(n,alt)=>start(n,alt?'alternate':'next')"/>
   <template v-else>
-    <header><button class="round" aria-label="回首页" @click="navigate('home')"><House/></button><div class="heading"><span>{{book.works.length}} 件</span>我的画廊</div>
+    <header><button class="round" aria-label="回首页" @click="navigate('home')"><House/></button><div class="heading"><span>{{gallery.length}} 件</span>我的画廊</div>
      <div class="head-right"><button class="round" aria-label="新建画作" @click="navigate('studio')"><Plus/></button></div>
     </header>
-    <div class="filters"><button v-for="name of groups" :key="name" :aria-pressed="name===filter" @click="filter=name">{{name}}</button></div>
-    <div class="gallery" v-if="works.length">
+    <div class="filters"><button v-for="name of groups" :key="name" :aria-pressed="name===filter" @click="openChapter=undefined;filter=name">{{name}}</button></div>
+    <AlbumShelf v-if="filter==='故事绘本'" :works="gallery" :start="openChapter" @map="navigate('map')" @close="openChapter=undefined"/>
+    <div class="gallery" v-else-if="works.length">
       <button v-for="a in works" :key="a.id" @click="view(a)">
        <div><Picture :art="a" small/></div>
-       <strong>{{a.title}}</strong><small>{{a.finished?(a.kind==='class'?'课堂原作':a.source?'再创作':a.photo?'纸上作品':'自由创作'):'未完成'}} · {{new Date(a.updated).toLocaleDateString()}}</small>
+       <strong>{{a.title}}</strong><small>{{a.finished?(a.kind==='class'?'课堂原作':a.source?'再创作':'自由创作'):'未完成'}} · {{new Date(a.updated).toLocaleDateString()}}</small>
       </button>
     </div>
     <div v-else class="vacant"><h2>这里还没有画</h2><button class="action primary" @click="navigate('studio')"><Pencil/>去画一张</button></div>
@@ -97,16 +145,26 @@ onUnmounted(()=>window.removeEventListener('beforeunload',unload))
   <div v-else-if="modal" class="shade" @click.self="!blocking&&(modal='')">
     <section role="dialog">
      <button class="dismiss" aria-label="关闭" :disabled="blocking" @click="modal=''"><X/></button>
-     <template v-if="modal==='mode'">
+     <template v-if="modal==='resume'">
        <h2>{{packFor(lesson).title}}</h2>
        <p>{{packFor(lesson).objective}}</p>
-       <button v-for="s of resumes" :key="s.id" :disabled="blocking" @click="resume(s.id)"><Play/>继续 · {{current(s)?.title||'查看进度'}} · {{s.mode==='paper'?'纸上':'平板'}}</button>
-       <p>{{resumes.length?'另开一张画纸，之前的进度会保留。':'今天想在哪里画？'}}</p>
-       <button class="primary" :disabled="blocking" @click="start(lesson,'tablet')"><Tablet/>平板上画</button>
-       <button :disabled="blocking" @click="start(lesson,'paper')"><FileImage/>纸上跟画</button>
+       <button v-for="s of resumes" :key="s.id" :disabled="blocking" @click="resume(s.id)"><Play/>继续 · {{lookup(packFor(s.lesson),tabletPosition(s).scene)?.title||'查看进度'}}</button>
+       <p>重新开始会保留之前的画和进度。</p>
+       <button class="primary" :disabled="blocking" @click="start(lesson)"><Plus/>重新开始</button>
      </template>
      <template v-else-if="modal==='view'&&chosen">
-       <h2>{{chosen.title}}</h2><div class="art"><Picture :art="chosen"/></div>
+       <form class="naming" v-if="renaming" @submit.prevent="rename">
+        <input v-model="title" aria-label="作品名字" maxlength="32" placeholder="画叫什么名字？"/>
+        <button class="primary" aria-label="保存名字" :disabled="blocking||!title.trim()"><Check/></button>
+        <button type="button" aria-label="取消改名" @click="renaming=false"><X/></button>
+        <div class="title-choices">
+         <button v-for="item in suggestions" :key="item" type="button" :aria-pressed="title===item" @click="title=item">{{item}}</button>
+        </div>
+       </form>
+       <button class="name" v-else aria-label="修改作品名字" @click="title=chosen.title.slice(0,32);renaming=true">{{chosen.title}} <Pencil/></button>
+       <div class="art"><Picture ref="picture" :art="chosen"/></div>
+       <p role="alert" v-if="exportError">图片没存好，请再试一次。</p>
+       <button :disabled="exporting||blocking" @click="savePicture"><Download/>{{exporting?'正在保存':'保存图片'}}</button>
        <p v-if="chosen.source">来自《{{findArt(book,chosen.source)?.title}}》 · 原作已保留</p>
        <button v-if="chosen.kind!=='photo'" :disabled="blocking" @click="edit"><Pencil/>{{chosen.kind==='class'&&chosen.finished?'接着创作':'继续画'}}</button>
        <button v-if="chosen.source" @click="modal='remove'"><Trash2/>移除副本</button>
@@ -122,3 +180,14 @@ onUnmounted(()=>window.removeEventListener('beforeunload',unload))
  <div class="notice" role="alert" v-if="error">{{error}} <button v-if="!ready||dirty()" @click="ready?flush():load()"><RefreshCw/>重试</button><button v-if="ready&&modal!=='family'" @click="modal='family';error=''">导出</button><button v-if="ready" @click="error=''">知道了</button></div>
 </main>
 </template>
+<style scoped>
+.naming{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:.4em;padding-right:2em}
+.naming button{width:auto;font-size:16px;min-height:44px;margin:0;padding:.45em .6em}
+.title-choices{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-bottom:.65em}
+.title-choices button{background:#ffefd6;color:#75451b;font-size:clamp(13px,2.5vw,16px)}
+.title-choices button[aria-pressed=true]{box-shadow:inset 0 0 0 3px #098879;background:#e0fff4}
+.naming input{width:100%;min-width:0;font:inherit;border:2px solid #8ad8c2;border-radius:15px;padding:.65em;color:#183957}
+.gallery strong,.shade .name{overflow-wrap:anywhere;white-space:normal;max-width:100%}
+.shade .name{background:transparent;max-width:88%;font-size:1.12em}
+.shade .name svg{flex-shrink:0;color:#147e79}
+</style>

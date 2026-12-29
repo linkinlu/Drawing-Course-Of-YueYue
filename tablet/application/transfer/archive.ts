@@ -1,6 +1,5 @@
 import {catalog,lookup,packFor} from '../../../content/lessons/catalog.ts'
-import {palette} from '../../../content/lessons/L01/step.ts'
-import {inside} from '../../domain/drawing/paper.ts'
+import {inside,brushes} from '../../domain/drawing/paper.ts'
 import {uid,type Library} from '../../domain/session/model.ts'
 
 // Corruption detection for an offline family file, including on HTTP without SubtleCrypto.
@@ -50,7 +49,7 @@ export function validateBook(b:Library){
  let points=0
  for(const a of b.works){
   check(key(a.id)&&n(a.rev)&&a.rev>0&&n(a.created)&&n(a.updated)&&typeof a.title==='string'&&typeof a.finished==='boolean'&&
-   ['free','class','photo'].includes(a.kind)&&[0,1,2,3].includes(a.base)&&Array.isArray(a.ops)&&n(a.cursor)&&a.cursor<=a.ops.length)
+   ['free','class','photo'].includes(a.kind)&&(a.base===0||catalog.some(p=>p.lesson===a.base))&&Array.isArray(a.ops)&&n(a.cursor)&&a.cursor<=a.ops.length)
   if(a.kind!=='free'){
    const s=sessions.get(a.session!)
    check(s&&s.lesson===a.base&&(a.finished?s.result?.art===a.id:s.draft===a.id),'作品归属错误')
@@ -63,7 +62,17 @@ export function validateBook(b:Library){
   else check(!a.photo)
   const ids=new Set()
   for(const op of a.ops){
-   check(key(op.id!)&&!ids.has(op.id)&&palette.includes(op.color)&&['draw','erase'].includes(op.kind)&&[6,11,24,42].includes(op.width)&&Array.isArray(op.segments)&&op.segments.length,'画笔数据错误')
+   check(key(op.id!)&&!ids.has(op.id)&&typeof op.color==='string'&&/^#[0-9a-f]{6}$/i.test(op.color)&&(op.brush===undefined||brushes.includes(op.brush))&&['draw','erase','fill'].includes(op.kind)&&[6,11,24,42].includes(op.width)&&Array.isArray(op.segments)&&op.segments.length,'画笔数据错误')
+   if(op.kind==='fill'){
+    const spans=op.runs||[]
+    check(op.segments.length===1&&op.segments[0].length===1&&Array.isArray(spans)&&spans.length>0&&spans.length<=90000&&spans.length%3===0,'填色数据错误')
+    let end=0
+    for(let i=0;i<spans.length;i+=3){
+     const x=spans[i],y=spans[i+1],w=spans[i+2],start=y*1000+x
+     check(n(x)&&n(y)&&n(w)&&w>0&&x+w<=1000&&y<750&&start>=end&&++points<=3000000,'填色范围错误或备份过大')
+     end=start+w
+    }
+   }else check(op.runs===undefined)
    ids.add(op.id)
    for(const seg of op.segments){
     check(Array.isArray(seg)&&seg.length)
@@ -82,9 +91,11 @@ export function archive(book:Library,bases:string[]){
 }
 export function inspectArchive(raw:string,bases:string[]){
  const {data,crc}=JSON.parse(raw)
- if(!data||data.format!=='mili.web.1'||JSON.stringify(data.versions)!==JSON.stringify(versions()))throw Error('备份格式或课程版本不兼容')
+ const size=Array.isArray(data?.versions)?data.versions.length:0
+ if(!data||data.format!=='mili.web.1'||![3,12,24,catalog.length].includes(size)||size>catalog.length||JSON.stringify(data.versions)!==JSON.stringify(versions().slice(0,size)))throw Error('备份格式或课程版本不兼容')
  if(crc!==checksum(JSON.stringify(data)))throw Error('文件校验失败，内容可能受损')
  if(JSON.stringify(data.bases)!==JSON.stringify(bases))throw Error('底图不同，无法恢复')
  validateBook(data.book)
+ if(data.book.sessions.some((s:{lesson:number})=>s.lesson>size)||data.book.works.some((a:{base:number})=>a.base>size))throw Error('备份缺少课程版本')
  return {key:data.id+'-'+crc,time:data.time as number,book:data.book as Library}
 }

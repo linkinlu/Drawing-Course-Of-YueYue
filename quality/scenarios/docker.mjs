@@ -62,11 +62,10 @@ try{
  page.setDefaultTimeout(9000)
  await page.goto(url)
  await page.getByRole('button',{name:'开始第一课'}).click()
- await page.getByRole('button',{name:'平板上画'}).click()
  await page.locator('.theatre').waitFor()
  await page.getByRole('button',{name:'暂停故事'}).click()
  assert.deepEqual(errors,[])
- console.log('PASS Chrome: home, mode, story, pause')
+ console.log('PASS Chrome: home, direct story, pause')
  await browser.close();browser=undefined
  act('Stop')
  assert.equal(compose('ps','--status','running','--quiet'),'')

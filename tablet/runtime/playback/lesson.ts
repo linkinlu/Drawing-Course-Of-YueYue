@@ -40,6 +40,7 @@ export function useLesson(){
  const progress=computed(()=>frame.value?frame.value.from+(frame.value.to-frame.value.from)*time.value:0)
  const active=computed(()=>status.value!=='idle')
  let raf=0,since=0,ctx:AudioContext|undefined,beat=0,manual='',offset=0,spoken=false
+ let span=0
  function sound(){
    if(voice.muted.value||!window.AudioContext)return
    try{
@@ -54,17 +55,28 @@ export function useLesson(){
  function tick(now:number){
    if(status.value!=='playing')return
    const f=frame.value
-   time.value=clamp(time.value+(now-since)*(slow.value?.68:1)/f.ms);since=now
+   // Drive poses from the actual recording. A long demonstration may extend
+   // past the last word, but buffering and pausing cannot move the pencil.
+   const clock=voice.clock()
+   if(clock){
+     const drawing=f.from!==f.to
+     const minimum=drawing?Math.min(f.ms,manual?7500:10000):0
+     span=Math.max(clock.duration,minimum)
+     time.value=clamp(Math.max(time.value,clock.position/span))
+   }else if(!voice.reading.value){
+     time.value=clamp(time.value+Math.max(0,now-since)*(slow.value?.68:1)/(span||f.ms))
+   }
+   since=now
    const taps=f.id==='B05'?[.27,.57,.74]:['C04','C20','C21','C22','A21'].includes(f.id)?[.04,.19,.27]:[]
    if(beat<taps.length&&time.value>=taps[beat]){beat++;sound()}
    if(time.value===1&&!voice.reading.value){
      if(index.value+1>=frames.value.length){status.value='idle';return}
-     index.value++;time.value=0;beat=0;voice.say(cue.value.text,slow.value)
+     index.value++;span=0;time.value=0;beat=0;voice.say(cue.value.text,slow.value)
    }
    raf=requestAnimationFrame(tick)
  }
  function stop(){
-   cancelAnimationFrame(raf);voice.silence();status.value='idle';frames.value=[];index.value=0;time.value=0;beat=0;offset=0;spoken=false
+   cancelAnimationFrame(raf);voice.silence();status.value='idle';span=0;frames.value=[];index.value=0;time.value=0;beat=0;offset=0;spoken=false
  }
  function pause(){
    if(status.value==='playing'){cancelAnimationFrame(raf);status.value='paused';offset=voice.position();spoken=!voice.reading.value&&!voice.muted.value&&voice.available.value}

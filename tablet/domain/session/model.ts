@@ -30,9 +30,10 @@ export const atScene=(scene:string,back?:string):Position=>({scene,part:0,helpCo
 export const pos=(s:Session)=>s.positions[s.mode]!
 export const current=(s:Session)=>lookup(packFor(s.lesson),pos(s).scene)!
 export const findArt=(b:Library,id?:string)=>b.works.find(a=>a.id===id)
-export function begin(n:Lesson,mode:Mode,entry:Session['entry']='direct'):Session{
+export function begin(n:Lesson,mode:'tablet',entry:Session['entry']='direct'):Session{
  const p=packFor(n)
- const id=entry==='alternate'?(mode==='tablet'?'3-04':'3-P1'):p.scenes[0].id
+ if(mode!=='tablet')throw Error('只支持平板绘画')
+ const id=entry==='alternate'?'3-04':p.scenes[0].id
  return {id:uid(),lesson:n,version:p.version,mode,entry,positions:{[mode]:atScene(id)},attempts:{},updated:0}
 }
 export function touch(lib:Library,s:Session){
@@ -43,48 +44,39 @@ export function attempt(s:Session,r:Rule){
  return s.attempts[r]??={count:0,seen:[],help:false,allow:false,unsure:false,feedback:''}
 }
 export function positionIn(p:Pack,id:string){return p.scenes.findIndex(t=>t.id===id)}
-export function switchMode(s:Session,prep=false){
- if(s.result)return
- const p=packFor(s.lesson),prev=pos(s),mode=s.mode==='tablet'?'paper':'tablet'
- const to=positionIn(p,prev.scene)<0?(prev.back||p.scenes[3].id):prev.scene
- s.mode=mode
- s.positions[mode]??=mode==='paper'&&prep&&positionIn(p,to)>=3?atScene(p.prep[0].id,to):atScene(to)
+// Legacy archives may have a second position or an already collected photo.
+// Read them without rewriting old results or discarding the original position.
+export const completed=(s:Session)=>!!s.finished||(s.mode==='paper'&&!!s.result)
+export function tabletPosition(s:Session):Position{
+ if(s.positions.tablet)return s.positions.tablet
+ const p=packFor(s.lesson),old=pos(s)
+ if(current(s).layout==='prep')return atScene(old.back||p.scenes[3].id)
+ return {...old}
+}
+export function resumeTablet(s:Session){
+ if(completed(s))throw Error('已完成的课程不能续画')
+ s.positions.tablet=tabletPosition(s)
+ s.mode='tablet'
 }
 export function advance(s:Session,warm=false){
  if(s.finished)return
+ if(s.mode!=='tablet')throw Error('请先恢复到平板画布')
  const p=packFor(s.lesson),here=pos(s),t=current(s)
  if(t.checkpoint&&!here.part){here.part=1;return}
- const prep=p.prep.findIndex(x=>x.id===here.scene)
- const n=positionIn(p,here.scene)
- let next:string
- if(prep>=0){
-   const more=p.prep[prep+1]
-   s.positions[s.mode]=more?atScene(more.id,here.back):atScene(here.back||p.scenes[3].id)
-   return
- }
- if(t.layout==='warmup')next='3-04'
- else if(warm&&t.id==='3-03'&&s.mode==='tablet')next='3-X'
- else if(n===2&&s.mode==='paper')next=p.prep[0].id
- else {
-   if(t.finalWork&&!s.result)throw Error('请先确认作品')
-   if(!p.scenes[n+1])return
-   next=p.scenes[n+1].id
- }
- s.positions[s.mode]=atScene(next)
+ if(t.finalWork&&!s.result)throw Error('请先确认作品')
+ const next=t.layout==='warmup'?'3-04':warm&&t.id==='3-03'?'3-X':p.scenes[positionIn(p,t.id)+1]?.id
+ if(next)s.positions.tablet=atScene(next)
 }
-export function result(lib:Library,s:Session,kind:Outcome,photo?:string){
+export function result(lib:Library,s:Session,kind:Exclude<Outcome,'photo'|'paper_only'>){
  if(s.result)return
- if(!current(s).finalWork||((kind==='photo'||kind==='paper_only')!==(s.mode==='paper'))||
+ if(s.mode!=='tablet'||!current(s).finalWork||!['drawing','oral','no_art'].includes(kind)||
    (kind==='oral'&&s.lesson!==3)||(kind==='no_art'&&s.lesson===3))throw Error('结局和步骤不匹配')
  let art:Art|undefined
  if(kind==='drawing'){
    const work=findArt(lib,s.draft)
    if(!work||work.session!==s.id||!work.cursor)throw Error('还没有画稿')
    art={...work,finished:true}
- }else if(kind==='photo'){
-   if(!photo)throw Error('需要确认照片')
-   art={...newArt(s.lesson,packFor(s.lesson).artwork,s.id),kind:'photo',finished:true,photo}
- }else if(s.mode==='tablet'&&s.draft){
+ }else if(s.draft){
    lib.works=lib.works.filter(x=>x.id!==s.draft)
    delete s.draft
  }
@@ -98,7 +90,7 @@ export function finish(s:Session){
 }
 export function detach(lib:Library,id:string){
  const a=findArt(lib,id),s=lib.sessions.find(x=>x.draft===id)
- if(!a||a.finished||!s?.finished||s.mode!=='paper')throw Error('无法转为自由画')
+ if(!a||a.finished||!s||!completed(s)||s.mode!=='paper')throw Error('无法转为自由画')
  delete s.draft
  putArt(lib,{...a,kind:'free',session:undefined})
 }

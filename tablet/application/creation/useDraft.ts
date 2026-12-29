@@ -8,7 +8,7 @@ export function useDraft(port:StoragePort){
   async function load(){
     try {
       const stored=await port.read()
-      if(stored){draft.value=stored.draft; revision=stored.revision}
+      if(stored){draft.value={...stored.draft,mode:'tablet'}; revision=stored.revision}
       state.value=stored?'已保存':'新画纸'
     }catch{
       state.value='读取失败';problem.value='未能打开存档，暂时无法保存。请先导出测试文件。'

@@ -63,6 +63,10 @@ export function useReader(bank=recordings){
    }catch{finish(true)}
  }
  function position(){return stopCurrent===silence?player?.currentTime||0:0}
+ function clock(){
+   if(stopCurrent!==silence||!player||!Number.isFinite(player.duration)||player.duration<=0)return
+   return {position:player.currentTime*1000,duration:player.duration*1000}
+ }
  function mute(){
    muted.value=!muted.value
    if(muted.value)stopCurrent?.()
@@ -72,5 +76,5 @@ export function useReader(bank=recordings){
  // Lesson screens capture the playback position before this generic handler.
  document.addEventListener('visibilitychange',hidden)
  onUnmounted(()=>{silence();document.removeEventListener('visibilitychange',hidden)})
- return {muted,mute,say,silence,reading,position,available}
+ return {muted,mute,say,silence,reading,position,clock,available}
 }

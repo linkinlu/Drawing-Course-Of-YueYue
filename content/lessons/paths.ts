@@ -1,3 +1,4 @@
+import {layerKey,voyage} from './voyage.ts'
 // All coordinates are on the 1000 × 750 sheet. Every separate array is a pen lift.
 export type Path=number[][]
 export function oval(x:number,y:number,w:number,h:number):Path{
@@ -30,3 +31,4 @@ export const paths:Record<string,Path[]>={
   antenna:[[[574,235],[551,179]],[[643,237],[674,183]]],
   bubbles:[oval(753,177,30,30),oval(817,112,20,20)]
 }
+for(const {key,layers} of voyage)layers.forEach((layer,i)=>{paths[layerKey(key,i)]=layer})

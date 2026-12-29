@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {catalog} from '../../../../content/lessons/catalog.ts'
 import {ref,shallowRef,onUnmounted,h,render} from 'vue'
 import {Download,Upload,X,Check} from 'lucide-vue-next'
 import {archive,inspectArchive,empty} from '../../../application/transfer/archive.ts'
@@ -63,8 +64,8 @@ async function restore(){
  <div class="shade"><section role="dialog">
   <button class="dismiss" :disabled="working||blocking" aria-label="关闭" @click="emit('close')"><X/></button>
   <h2>{{sandbox?'独立恢复区':'家长工具'}}</h2>
-  <p>局域网网页版 · 3 节课 · 字幕教学<br/>本机有 {{book.works.length}} 件作品与草稿，{{book.sessions.filter(s=>s.finished).length}} 次完课</p>
-  <p>数据只保存在当前浏览器。换网址或清理数据前，请把备份复制到电脑保管。文件包含画稿、照片与学习记录。</p>
+  <p>局域网网页版 · {{catalog.length}} 节课 · 平板绘画<br/>本机有 {{book.works.filter(a=>a.kind!=='photo').length}} 件作品与草稿，{{book.sessions.filter(s=>s.finished).length}} 次完课</p>
+  <p>数据只保存在当前浏览器。换网址或清理数据前，请把备份复制到电脑保管。文件包含画稿、学习记录和旧版收藏。</p>
   <button :disabled="working" @click="exportFile"><Download/>导出全部备份</button>
   <button :disabled="working" @click="input?.click()"><Upload/>检查备份文件</button>
   <input hidden type="file" accept=".json,application/json" ref="input" @change="inspect"/>

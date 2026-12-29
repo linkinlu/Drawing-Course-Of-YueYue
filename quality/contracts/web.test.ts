@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {catalog,scenesOf} from '../../content/lessons/catalog.ts'
 import {lines} from '../../content/common/lines.ts'
 import {inspect} from '../../tablet/domain/course/validate.ts'
-import {advance,attempt,atScene,begin,detach,emptyBook,finish,newArt,pos,putArt,result,switchMode,touch,uid} from '../../tablet/domain/session/model.ts'
+import {advance,attempt,atScene,begin,detach,emptyBook,finish,newArt,pos,putArt,result,resumeTablet,completed,touch,uid} from '../../tablet/domain/session/model.ts'
 import {judge,visible,submit} from '../../tablet/domain/practice/evaluate.ts'
 import {archive,inspectArchive,validateBook} from '../../tablet/application/transfer/archive.ts'
 import type {Stroke} from '../../tablet/domain/drawing/paper.ts'
@@ -60,17 +60,32 @@ test('R03 X02 X06 重复、空白、点与跳过不混算，巩固只能独立�
  b.works.push(cake);assert.equal(submit(b,t,'submit'),'BH7')
  assert.equal(b.skills.short,false)
 })
-test('X01 X04 X07 纸上补看、尾声、原编号转自由草稿',()=>{
+test('旧进度仅在继续时切到平板，保留原位置和已画笔迹',()=>{
  const book=emptyBook(),s=begin(1,'tablet')
  touch(book,s);s.positions.tablet=atScene('1-06')
  const a=newArt(1,'小猫',s.id);a.ops.push(line(50,80));a.cursor=1;s.draft=a.id;putArt(book,a)
- switchMode(s,true)
- for(let i=0;i<4;i++)advance(s)
- assert.equal(pos(s).scene,'1-06')
- advance(s);result(book,s,'paper_only');assert.equal(s.finished,undefined)
- finish(s);const when=s.finished;finish(s);assert.equal(s.finished,when)
- detach(book,a.id);assert.equal(book.works.length,1);assert.equal(book.works[0].kind,'free')
- assert.equal(s.result?.art,undefined);validateBook(book)
+ s.mode='paper';s.positions.paper=atScene('1-P1','1-05')
+ validateBook(book)
+ assert.throws(()=>advance(s))
+ resumeTablet(s)
+ assert.equal(s.mode,'tablet');assert.equal(pos(s).scene,'1-06')
+ assert.equal(s.positions.paper.scene,'1-P1')
+ assert.equal(s.draft,a.id);validateBook(book)
+ advance(s);result(book,s,'drawing');finish(s);validateBook(book)
+})
+test('旧版准备步骤跳到对应画布，保留故事进度，结课后仍能取回旧草稿',()=>{
+ const b=emptyBook(),s=begin(2,'tablet')
+ s.mode='paper';s.positions={paper:atScene('2-P2')}
+ resumeTablet(s);assert.equal(pos(s).scene,'2-04')
+ s.mode='paper';s.positions={paper:atScene('2-P2','2-06')}
+ resumeTablet(s);assert.equal(pos(s).scene,'2-06')
+ s.mode='paper';s.positions={paper:atScene('2-02')}
+ resumeTablet(s);assert.equal(pos(s).scene,'2-02')
+ touch(b,s)
+ const a=newArt(2,'蛋糕',s.id);s.draft=a.id;putArt(b,a)
+ s.mode='paper';s.positions.paper=atScene('2-09');s.result={kind:'paper_only',at:1}
+ assert.ok(completed(s));assert.throws(()=>resumeTablet(s))
+ detach(b,a.id);assert.equal(b.works[0].kind,'free');validateBook(b)
 })
 test('M15 备份含可编辑副本、历史、课程版本和素材，损坏与失联拒绝',()=>{
  const b=emptyBook(),s=begin(1,'tablet')
@@ -112,9 +127,11 @@ test('A～F 快照恰有五件作品，课中状态可恢复且导出后修改�
  result(b,first,'drawing');finish(first)
  const copy={...newArt(1,'小猫和海浪'),source:a.id,ops:[...a.ops,line(300,545,450,617)],cursor:4,finished:true}
  putArt(b,copy)
- const second=begin(2,'paper')
- touch(b,second);second.positions.paper=atScene('2-08')
- result(b,second,'photo','data:image/jpeg;base64,/9j/2Q==');finish(second)
+ const second=begin(2,'tablet')
+ second.mode='paper';second.positions={paper:atScene('2-09')}
+ const oldPhoto=newArt(2,'旧收藏',second.id)
+ putArt(b,{...oldPhoto,kind:'photo',finished:true,photo:'data:image/jpeg;base64,/9j/2Q=='})
+ second.result={kind:'photo',art:oldPhoto.id,at:1};second.finished=2;touch(b,second)
  const third=begin(3,'tablet')
  touch(b,third);third.positions.tablet={...atScene('3-05'),helpCount:1}
  const d=newArt(3,'海草',third.id);third.draft=d.id;d.ops=[line(748,589,706,426,'3-05')];d.cursor=1

@@ -10,7 +10,7 @@
 .live .sample{width:100%;max-height:100%}
 .live .directions{font-size:clamp(14px,1.45vw,24px);background:#fffdf5e8;color:#173f56;padding:.75em 1.25em;border-radius:22px;line-height:1.6}
 .live .directions{overflow:auto;max-height:28%;text-align:center}
-.web .filters{display:flex;align-self:center;gap:1vw;margin:3vh 0 1vh}
+.web .filters{display:flex;flex-wrap:wrap;justify-content:center;align-self:center;gap:1vw;margin:3vh 0 1vh}
 .filters button{background:#fcfffa;border-radius:50px;padding:.55em 1.3em;box-shadow:0 3px #449a9e55}
 .filters button[aria-pressed=true]{background:#0c716e;color:white}
 .gallery{overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(clamp(185px,24vw,360px),1fr));gap:2vw;padding:2vh 2vw 4vh;align-content:start}
@@ -29,7 +29,7 @@
  .live .bubble{font-size:clamp(13px,3vw,21px)}
  .live .action:last-child:nth-child(6){grid-column:1/-1}
  .live .scene-note{font-size:clamp(12px,2.8vw,19px);padding:.35em .5em;line-height:1.45}
- .web .filters{font-size:clamp(11px,2.75vw,16px)}.filters button{padding:.7em 1em}
+ .web .filters{font-size:clamp(11px,2.75vw,16px)}.filters button{padding:.7em .7em}
  .gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.gallery button{padding:9px;font-size:13px}
 }
 @media(orientation:landscape) and (max-height:540px){
@@ -141,3 +141,4 @@
  .drawing .toolbox{gap:3px}
  .live.drawing .desk{gap:8px}
 }
+.live .ink-notice{position:absolute;bottom:3%;left:50%;transform:translateX(-50%);width:max-content;max-width:84%;padding:.55em 1em;border-radius:1.5em;pointer-events:none;background:#123a51ed;color:white;font-size:clamp(14px,1.6vw,22px)}

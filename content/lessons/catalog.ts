@@ -1,10 +1,14 @@
+import {closingKey} from '../common/workshops.ts'
+import {studioArt} from './studioArt.ts'
+import {quests,type ColorTask} from './quests.ts'
+import {layerKey,islands} from './voyage.ts'
 export type Mode='tablet'|'paper'
-export type Lesson=1|2|3
-export type Layout='story'|'large'|'split'|'reference'|'free'|'prep'|'warmup'|'finale'
+export type Lesson=1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60
+export type Layout='story'|'color'|'large'|'split'|'reference'|'free'|'prep'|'warmup'|'finale'
 export type Rule='H1'|'H2'|'S1'
 export type Scene={
  id:string; title:string; layout:Layout; cues:string[]; paperCues:string[]; path?:string;
- rule?:Rule; help?:string; checkpoint?:string; goal?:string; finalWork?:boolean
+ color?:ColorTask; rule?:Rule; help?:string; checkpoint?:string; goal?:string; finalWork?:boolean
 }
 function scene(id:string,title:string,layout:Layout,cues:string,path?:string,help?:string,extra:Partial<Scene>={}):Scene{
  const [tablet,paper=tablet]=cues.split('|')
@@ -61,6 +65,28 @@ export const catalog:Pack[]=[
    scene('3-P2','摆上蛋糕','prep','CP3 CP4','gift')
   ],warm:scene('3-X','试一笔','warmup','CX1 CX2','warm','CX3')}
 ]
+for(const {lesson,key,title,objective,steps} of islands){
+ const id=lesson+'-0'
+ catalog.push({lesson,lessonId:'L'+String(lesson).padStart(2,'0'),version:'1.0-web.1',title,objective,artwork:title,prep:[],
+  scenes:[
+   scene(id+1,title,'story',key+'01'),
+   ...steps.slice(0,3).map((name,i)=>scene(id+(i+2),name,'split',key+'0'+(i+2),layerKey(key,i),key+'0'+(i+2))),
+   scene(id+5,steps[3],'free',key+'05',undefined,undefined,{finalWork:true}),
+   scene(id+6,'旅行画册','finale',key+'06')
+  ]})
+}
+for(const q of [...quests,...studioArt]){
+ const workshop=q.lesson>=25
+ const {lesson,key,title,objective,steps,color}=q
+ const id=lesson+'-0'
+ catalog.push({lesson,lessonId:'L'+lesson,version:'1.0-web.1',title,objective,artwork:title,prep:[],scenes:[
+  scene(id+1,title,'story',workshop?key+'01':key+'01 '+key+'02'),
+  ...steps.slice(0,3).map((name,i)=>scene(id+(i+2),name,'split',key+'0'+(i+(workshop?2:3)),layerKey(key,i),key+'0'+(i+(workshop?2:3)))),
+  scene(id+5,color.title,'color',workshop?(color.mode==='pair'?'VB06':'VB02'):key+'06',undefined,'VB03',{color}),
+  scene(id+6,steps[3],'free',key+(workshop?'05':'07'),undefined,undefined,{finalWork:true}),
+  scene(id+7,'画里的故事','finale',workshop?closingKey(lesson):key+'08 '+key+'09')
+ ]})
+}
 export const packFor=(n:Lesson)=>catalog[n-1]
 export const scenesOf=(p:Pack)=>[...p.scenes,...p.prep,...p.warm?[p.warm]:[]]
 export const lookup=(p:Pack,id:string)=>scenesOf(p).find(s=>s.id===id)
