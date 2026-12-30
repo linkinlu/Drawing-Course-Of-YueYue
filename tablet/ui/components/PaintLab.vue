@@ -37,9 +37,20 @@ function select(i:number){
      <circle cx="65" cy="72" :r="21*ease((fraction-i*.36)*3.1)" :fill="drops[0]"/>
     </g>
    </g>
+   <g v-else-if="task.mode==='glow'||task.mode==='mood'">
+    <rect x="8" y="9" width="244" height="148" rx="28" :fill="task.mode==='glow'?drops[2]:drops[0]"/>
+    <circle v-for="(r,i) of [67,49,29]" :key="r" cx="130" cy="81" :r="r*(.55+.45*t)" :fill="task.mode==='glow'?drops[i===2?0:1]:drops[i+1]" :opacity="i?.98:.4"/>
+   </g>
+   <g v-else-if="task.mode==='gradient'||task.mode==='value'||task.mode==='wash'">
+    <path v-for="(c,i) in drops" :key="c" :fill="c" :opacity="task.mode==='wash'?.55:1" :d="'M8 '+(68+41*i)+' Q70 '+(-32+41*i)+' 137 '+(41+41*i)+' T252 '+(23+41*i)+' V160 H8Z'"/>
+   </g>
+   <g v-else-if="task.mode==='balance'||task.mode==='series'">
+    <rect x="10" y="8" width="239" height="146" rx="24" :fill="task.mode==='balance'?drops[0]:'#fbebcd'"/>
+    <circle v-for="k of (task.mode==='balance'?1:4)" :key="k" :cx="k%2?78:178" :cy="k>2?116:51" r="21" :fill="drops[1]"/>
+   </g>
    <g v-else>
     <path v-for="(n,i) in (task.mode==='rhythm'?5:2)" :key="i" :d="'M'+(task.mode==='rhythm'?32+49*i:77+103*i)+' 59l-16 54'"
-     :stroke="drops[i%2]" stroke-linecap="round" :stroke-width="task.mode==='rhythm'?25:65" pathLength="1" stroke-dasharray="1" :stroke-dashoffset="1-ease((fraction-i*(task.mode==='rhythm'?.15:.39))*3.5)" fill="none"/>
+     :stroke="drops[task.mode==='temperature'&&drops.length===4?i*2:i%2]" stroke-linecap="round" :stroke-width="task.mode==='rhythm'?25:65" pathLength="1" stroke-dasharray="1" :stroke-dashoffset="1-ease((fraction-i*(task.mode==='rhythm'?.15:.39))*3.5)" fill="none"/>
    </g>
   </svg>
   <div class="samples">

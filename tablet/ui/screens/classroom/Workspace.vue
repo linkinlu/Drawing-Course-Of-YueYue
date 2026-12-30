@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import {computed,ref,watch,onMounted,onUnmounted,nextTick,shallowRef} from 'vue'
 import {House,BookOpen,Images,Check,Expand,Shrink,ArrowRight,Scan,Lightbulb,RotateCw,Play,Pause,X,Pencil,Volume2,VolumeX} from 'lucide-vue-next'
+import {dreams,studies} from '../../../../content/lessons/studies.ts'
+import {ability,methods,reflection,support,type Observation} from '../../../domain/practice/growth.ts'
+import SketchIdea from '../../components/SketchIdea.vue'
 import {layerKey,voyage} from '../../../../content/lessons/voyage.ts'
 import PaintLab from '../../components/PaintLab.vue'
 import {originals} from '../../../domain/session/albums.ts'
@@ -51,7 +54,8 @@ const last=computed(()=>session.value&&scene.value===packFor(session.value.lesso
 const sub=computed(()=>scene.value?.checkpoint&&!position.value?.part)
 // A checkpoint invites a tap before its timed reveal.
 // Replaying a character or taking the optional warm-up is never mandatory.
-const continuous=computed(()=>story.value&&!sub.value)
+const choosing=computed(()=>story.value&&session.value?.lesson===60&&session.value.dream===undefined)
+const continuous=computed(()=>story.value&&!sub.value&&!choosing.value)
 const allowInk=computed(()=>!paper.value&&!story.value&&!finale.value)
 const {progress,status,active:running,play,stop,pause,resume,muted,mute,say,silence,available,time,cue,frame}=useLesson()
 const theatre=computed(()=>story.value||finale.value)
@@ -68,14 +72,18 @@ function suggest(){
  if(!trip.value||!split.value||busy.value||running.value||modal.value||single.value>=0||pending.value||wide.value)return
  quietTimer=window.setTimeout(()=>{
    if(document.hidden||busy.value||running.value||modal.value||single.value>=0||blocking.value||bucket.value||erase.value)return
-   if(assist.value)say(lines.UV26.text)
+   if(level.value>=4&&!asked.value){if(!drawn.value)say(lines.ZA9008.text)}
+   else if(assist.value)say(lines.UV26.text)
    else if(drawn.value)say(lines.UV24.text)
  },10500)
 }
+const advised=ref(false)
 const wide=ref(false)
 const brush=ref<Brush>('ink'),bucket=ref(false),failedSave=ref(false)
 const scale=ref(1),busy=ref(false),erase=ref(false),size=ref(11),color=ref('#283549')
 const board=ref<InstanceType<typeof Board>>(),feedback=ref(''),hint=ref(false),modal=ref('')
+const workName=ref('')
+const naming=computed(()=>!!session.value&&!paper.value&&session.value.lesson%10===0&&scene.value?.finalWork)
 const warm=shallowRef(newArt(0,'热身'))
 const art=computed(()=>scratch.value?warm.value:findArt(book.value,props.studio?.id||session.value?.draft)||props.studio)
 const output=computed(()=>findArt(book.value,session.value?.result?.art))
@@ -87,7 +95,34 @@ const practice=computed(()=>{
  return practiceProgress(step,ops.value.slice(0,cursor.value),paths[step.path||'']||[])
 })
 const guideStroke=computed(()=>strokes.value[practice.value?.guide??-1])
-const assist=computed(()=>!!trip.value&&split.value&&!active.value&&!partial.value&&(hint.value||trip.value.lesson<=6||trip.value.lesson<=9&&!previous.value.length)&&!!guideStroke.value)
+const lessonSkill=computed(()=>scene.value&&session.value?ability(session.value.lesson,scene.value):'观察')
+const level=computed(()=>session.value&&scene.value?support(book.value,session.value,scene.value):1)
+const openStudy=computed(()=>!!trip.value&&split.value)
+const asked=computed(()=>hint.value||!!position.value?.helpCount)
+const seeExample=computed(()=>!openStudy.value||asked.value||level.value<3||active.value||partial.value||holdLayout.value)
+const miniMap=computed(()=>openStudy.value&&!seeExample.value&&level.value===4)
+const referencePane=computed(()=>!paper.value&&(slip.value||split.value&&(seeExample.value||miniMap.value)))
+const assist=computed(()=>openStudy.value&&!active.value&&!partial.value&&(asked.value||level.value<=2)&&!!guideStroke.value)
+const choiceLabel=computed(()=>session.value?.dream!==undefined?dreams[session.value.dream]:'')
+const strategy=computed(()=>scene.value?.finalWork?'自由创作':asked.value?'看示范':methods[level.value])
+async function chooseDream(index:number){
+ if(!guard()||!choosing.value)return
+ stop();await update(s=>{s.dream=index;advance(s)})
+}
+function markHelp(){
+ if(!session.value||!scene.value||theatre.value||blocking.value)return
+ if(!position.value?.helpCount)edit(b=>{const s=b.sessions.find(x=>x.id===props.sid)!;pos(s).helpCount++;touch(b,s)})
+ hint.value=true
+}
+function record(s:Session,result:Observation['result']){
+ if(s.mode!=='tablet'||!scene.value||theatre.value||scratch.value||reference.value)return
+ const observations=s.observations??={}
+ observations[scene.value.id]={skill:lessonSkill.value,level:level.value,hint:advised.value||asked.value||!!tries.value?.help,result,at:Date.now()}
+}
+function inspectMarks(){
+ if(!scene.value||!trip.value||!split.value)return
+ return reflection(scene.value,ops.value.slice(0,cursor.value))
+}
 const pending=ref(false)
 const rolling=computed(()=>continuous.value&&(running.value||pending.value||blocking.value))
 const stepDuration=ref('0ms')
@@ -111,19 +146,21 @@ function queueNext(delay:number){
 }
 function afterInk(){
  if(busy.value||running.value||modal.value||document.hidden||!scene.value||scene.value.finalWork)return
- if(practice.value?.ready){
-   queueNext(guided.value?1500:2600)
+ const observation=inspectMarks()
+ if(practice.value?.ready&&!observation){
+   queueNext(guided.value?1500:openStudy.value&&level.value>=4?4800:2600)
    return
  }
- const prompt=practice.value?.prompt
- if(!prompt||(!guided.value&&!painting.value))return
+ const prompt=observation||practice.value?.prompt
+ if(!prompt)return
  // A gentle hint, without recording a failed attempt for an unfinished line.
  clearTimeout(quietTimer)
  quietTimer=window.setTimeout(()=>{
    if(document.hidden||busy.value||running.value||blocking.value||modal.value||pending.value||erase.value)return
-   hint.value=true
+   advised.value=true
+   if(!openStudy.value||level.value<=2)hint.value=true
    message(prompt)
- },3500)
+ },observation?6500:3500)
 }
 function beginInk(){
  stay()
@@ -144,6 +181,7 @@ const p3=computed(()=>!paper.value&&scene.value?.id==='3-03')
 const caption=computed(()=>{
  const s=scene.value;if(!s)return []
  let ids=(paper.value?s.paperCues:s.cues).slice()
+ if(s.id==='60-02'&&session.value?.dream!==undefined)ids.unshift('ZA'+(9001+session.value.dream))
  if(paper.value&&ids[0]==='VB02')ids=['VB04']
  // These two old recordings ask for a button press before drawing.
  if(s.id==='2-07'||s.id==='3-04')ids=ids.filter(id=>id!=='B21'&&id!=='C10'&&id!=='C11')
@@ -185,6 +223,16 @@ const paperUnder=computed(()=>{
 })
 const base=computed(()=>scratch.value||scene.value?.id==='3-03'?0:session.value?.lesson||art.value?.base||0)
 const strokes=computed(()=>paths[path.value||'']||[])
+const structure=computed(()=>strokes.value.map(row=>{
+ const xs=row.map(p=>p[0]),ys=row.map(p=>p[1])
+ const l=Math.min(...xs),r=Math.max(...xs),t=Math.min(...ys),b=Math.max(...ys)
+ const a=row[0],z=row.at(-1)!
+ // A straight or open gesture keeps its direction. Closed angular shapes
+ // use a simple frame instead of giving away the contour.
+ const w=r-l,h=b-t
+ if(Math.hypot(z[0]-a[0],z[1]-a[1])>Math.max(w,h)*.7)return {line:true,x:a[0],y:a[1],x2:z[0],y2:z[1]}
+ return {line:false,x:l,y:t,w,h,round:row.length>14?Math.max(w,h):14}
+}))
 const partial=computed(()=>single.value>=0&&!active.value)
 const fraction=computed(()=>partial.value?(single.value+.99999)/strokes.value.length:progress.value)
 const tip=computed(()=>strokes.value.length?pencil(strokes.value,fraction.value):null)
@@ -252,7 +300,7 @@ const actionHint=computed(()=>{
  if(painting.value)return lines[caption.value[0]].text
  if(reference.value)return lines[caption.value.at(-1)!].text
  if(continuous.value)return shown.value?.text
- if(trip.value&&!last.value)return lines[caption.value[0]].text
+ if(trip.value&&!last.value)return lines[caption.value.at(-1)!].text
  if(theatre.value){
    if(sub.value)return lines.GT8.text
    if(scene.value?.id==='3-09')return lines.GT7.text
@@ -263,7 +311,7 @@ const actionHint=computed(()=>{
 const bubble=computed(()=>{
  if(status.value==='paused')return '停在这里，点我继续'
  if(feedback.value)return feedback.value
- if(theatre.value)return actionHint.value
+ if(theatre.value)return choosing.value?'选一个梦想':actionHint.value
  if(single.value>=0)return active.value?movement.value:lines.GT25.text
  if(running.value)return shown.value?.text
  return actionHint.value
@@ -332,6 +380,7 @@ function replay(slow=false){
 }
 function study(n:number){
  if(busy.value||n<0||n>=strokes.value.length)return
+ if(openStudy.value)markHelp()
  show(caption.value.slice(0,1),true,true,n)
 }
 function myTurn(){
@@ -348,6 +397,7 @@ watch(status,(v,old)=>{
  if(last.value&&session.value!.lesson<catalog.length&&output.value){say(lines.UV27.text);return}
  // Only a naturally completed playback reaches here. stop() clears frame.
  // Let the child consider the optional warm-up without requiring a choice.
+ if(choosing.value)return
  const delay=scene.value&&narrationDelay(scene.value,position.value?.part??0)
  if(delay!==undefined){queueNext(delay);return}
  if(paper.value&&!theatre.value){
@@ -357,13 +407,14 @@ watch(status,(v,old)=>{
  if(scene.value?.finalWork){say(lines.UV11.text);return}
  if(painting.value)return
  if(demonstrating.value){
-   if(trip.value){say(lines.UV10.text);suggest();return}
+   if(trip.value){say(lines[level.value===3&&!asked.value?'ZA9007':'UV10'].text);suggest();return}
    if(guided.value&&!tries.value?.count)say(actionHint.value!)
    else if(tries.value?.count===2||tries.value?.allow){
      feedback.value=tries.value.count===2?lines.GT27.text:lines.GT28.text
      say(feedback.value)
    }else if(actionHint.value)say(actionHint.value)
- }else if(!finale.value&&actionHint.value)say(actionHint.value)
+ }else if(openStudy.value)suggest()
+ else if(!finale.value&&actionHint.value&&!trip.value)say(actionHint.value)
 })
 function tapStage(){
  if(scene.value?.id==='1-02')void proceed()
@@ -379,6 +430,7 @@ function listen(){
  if(muted.value)mute()
  if(status.value==='paused'){resume();return}
  if(single.value>=0){study(single.value);return}
+ if(openStudy.value&&!asked.value&&level.value>=4){show(caption.value);return}
  if(running.value){replay(hint.value);return}
  say(theatre.value?shown.value.text:bubble.value||'')
 }
@@ -402,12 +454,15 @@ function reset(){
  clearTimeout(noticeTimer);stop();board.value?.reset();hint.value=false;feedback.value='';erase.value=false;modal.value=''
  single.value=-1;demonstrating.value=false;example.value=''
  warm.value=newArt(0,'热身')
+ workName.value='';advised.value=false
  if(!scene.value){say(lines.UV1.text);return}
+ if(openStudy.value&&!asked.value&&level.value>=4){show(caption.value);return}
  if(paper.value){replay();return}
  if(painting.value){
    const {swatches,mode}=painting.value
+   if(mode==='wash')brush.value='water'
    const used=ops.value.slice(0,cursor.value).filter(o=>o.step===scene.value?.id&&o.kind!=='erase')
-   color.value=used.at(-1)?.color||swatches[mode==='mix'?2:0]
+   color.value=used.at(-1)?.color||swatches[0]
    size.value=24
  }
  const t=tries.value
@@ -477,7 +532,8 @@ function move(by:number){
 }
 async function help(){
  if(!guard()||active.value)return
- if(painting.value){show(['VB03',...caption.value],false,true);return}
+ if(painting.value){markHelp();show(caption.value,false,true);return}
+ if(scene.value?.finalWork&&trip.value){markHelp();show(['ZA9021']);return}
  const s=scene.value!
  const ok=await update(session=>{
    const p=pos(session);p.helpCount++
@@ -497,7 +553,7 @@ async function help(){
 }
 async function decide(action:'submit'|'skip'|'self'){
  let code=''
- if(await update((s,b)=>{code=submit(b,s,action);if(['AH7','AH8','BH7'].includes(code))pass.value=code})){
+ if(await update((s,b)=>{code=submit(b,s,action);if(current(s).id!==scene.value?.id)record(s,action==='skip'?'later':action==='self'?'self':'observed');if(['AH7','AH8','BH7'].includes(code))pass.value=code})){
    await nextTick()
    if(code==='AH5'||code==='BH4'){hint.value=true;show([code],true,true)}
    else if(code&&!['AH7','AH8','BH7'].includes(code)){
@@ -516,7 +572,7 @@ function savePaper(photo:string){
  return update((s,b)=>savePaperPhoto(b,s,photo))
 }
 async function proceed(action:'submit'|'skip'|'self'='submit',useWarm=false){
- if(!guard()||(active.value&&!paper.value))return
+ if(!guard()||choosing.value||(active.value&&!paper.value))return
  if(paper.value&&!theatre.value){
    stop();single.value=-1
    if(scene.value?.finalWork)await update((s,b)=>collectPaper(b,s))
@@ -530,10 +586,13 @@ async function proceed(action:'submit'|'skip'|'self'='submit',useWarm=false){
  }
  if(last.value){await leave('home',true);return}
  if(guided.value){await decide(action);return}
- if(trip.value&&split.value&&!drawn.value&&!invited.value){
-   invited.value=hint.value=true;message('UV25');return
+ if(trip.value&&split.value&&!drawn.value&&!invited.value&&scene.value?.id!=='60-02'){
+   invited.value=true;advised.value=true;if(level.value<=2)hint.value=true;message('UV25');return
  }
- await update(s=>advance(s,useWarm))
+ await update(s=>{
+   record(s,practice.value?.ready&&!inspectMarks()?'observed':drawn.value?'self':'later')
+   advance(s,useWarm)
+ })
 }
 async function confirm(kind:Exclude<Outcome,'photo'|'paper_only'>){
  if(blocking.value)return
@@ -543,7 +602,12 @@ async function confirm(kind:Exclude<Outcome,'photo'|'paper_only'>){
    return
  }
  if(kind==='drawing')pass.value='G14'
- if(await update((s,b)=>result(b,s,kind)))modal.value=''
+ if(await update((s,b)=>{
+   record(s,kind==='drawing'&&drawn.value?'self':'later')
+   const draft=findArt(b,s.draft)
+   if(kind==='drawing'&&naming.value&&draft&&workName.value.trim())draft.title=workName.value.trim()
+   result(b,s,kind)
+ }))modal.value=''
  else{pass.value='';failedSave.value=true}
 }
 async function leave(dest:'home'|'gallery',end=false){
@@ -567,7 +631,7 @@ async function another(alt=false){
   <button class="round" aria-label="回首页" :disabled="busy||blocking" @click="leave('home',!!last)"><House/></button>
   <ModePicker v-if="session&&!finale" class="compact" :mode="session.mode" :disabled="busy||blocking" @select="switchMode"/>
  </div>
- <div class="heading"><span>{{session?'第 '+session.lesson+' 课':'画室'}}</span>{{scene?.title||'自由创作'}}<small v-if="chapter" class="chapter">{{chapter}}</small></div>
+ <div class="heading"><span>{{session?'第 '+session.lesson+' 课':'画室'}}</span>{{scene?.title||'自由创作'}}<small v-if="openStudy&&!wide" class="method">{{choiceLabel||strategy}}</small><small v-if="chapter" class="chapter">{{chapter}}</small></div>
  <div class="head-right">
   <span v-if="session&&!available&&!muted" class="sub-only">仅字幕</span>
   <span v-if="!paper||story" class="saved" role="status">{{state}}</span>
@@ -577,19 +641,25 @@ async function another(alt=false){
 </header>
 <div class="workspace live" :class="{drawing:allowInk,wide,practicing:allowInk&&split&&!active&&!partial&&!holdLayout}">
  <div class="desk">
-  <div class="board-frame" :class="{split:!paper&&(split||slip)}">
+  <div class="board-frame" :class="{split:referencePane}">
    <PaintLab v-if="painting&&!wide" :task="painting" :fraction="running?time:1" :locked="toolsOff" :color="color" @pick="pickColor"/>
-   <div class="reference" v-if="!paper&&(split||slip)" @click="!active&&!running&&message('G08')">
-    <svg viewBox="0 0 1000 750" class="sample">
+   <div class="reference" v-if="referencePane" @click="!active&&!running&&(miniMap?help():message('G08'))">
+    <svg v-if="miniMap" class="sample" viewBox="0 0 1000 750"><g fill="#5baf9933" stroke="#1c8679" stroke-width="9" stroke-dasharray="16 15"><template v-for="(shape,i) in structure" :key="i">
+      <line v-if="shape.line" :x1="shape.x" :y1="shape.y" :x2="shape.x2" :y2="shape.y2"/>
+      <rect v-else :x="shape.x" :y="shape.y" :width="shape.w" :height="shape.h" :rx="shape.round"/>
+     </template></g></svg>
+    <svg v-else viewBox="0 0 1000 750" class="sample">
      <BaseArt :base="scene?.id==='3-04'?0:session?.lesson||0"/>
      <Trail :under="previous" :name="path" :fraction="fraction" :playing="active||partial" still/>
-    </svg><b>老师示范</b>
+    </svg><b>{{miniMap?'看看位置':session?.lesson===60?'太空示例':'老师示范'}}</b>
    </div>
    <div class="work" :data-scene="scene?.id">
-    <VoyageStage v-if="theatre&&trip" :lesson="trip.lesson" :progress="sceneProgress" :previous="memory" :role="speaker" :time="frame?time:1" :output="output" :finished="finale" :paused="status==='paused'" @click="replay()"/>
+    <SketchIdea v-if="choosing" pick topic="未来的我" skill="想象" :disabled="blocking" @choose="chooseDream"/>
+    <VoyageStage v-else-if="theatre&&trip" :lesson="trip.lesson" :progress="sceneProgress" :previous="memory" :role="speaker" :time="frame?time:1" :output="output" :finished="finale" :paused="status==='paused'" @click="replay()"/>
     <StoryStage v-else-if="theatre" :id="scene!.id" :cue="frame?.id||caption.at(-1)!" :time="frame?time:1" :index="frame?roleCue:caption.length-1" :progress="progress" :output="output" :kind="session?.result?.kind" :paused="status==='paused'" @tap="tapStage" @seek="seek"/>
     <template v-else-if="paper">
-     <VoyageCard v-if="trip&&!path" :lesson="trip.lesson"/>
+     <SketchIdea v-if="openStudy&&!seeExample" :skill="lessonSkill" :topic="scene!.title" :paused="status==='paused'"/>
+     <VoyageCard v-else-if="trip&&!path" :lesson="trip.lesson"/>
      <svg v-else viewBox="0 0 1000 750" class="paper-example" aria-label="纸上跟画示范">
       <Trail :under="paperUnder" :name="path" :fraction="fraction" :playing="active||partial" still/>
      </svg>
@@ -598,7 +668,7 @@ async function another(alt=false){
      <template #base><BaseArt :base="base"/></template>
      <template #guide>
       <svg v-if="assist&&guideStroke" viewBox="0 0 1000 750" fill="none" opacity=".5">
-       <polyline :points="guideStroke.map(p=>p.join(',')).join(' ')" stroke="#0a9b95" stroke-width="6" stroke-linecap="round" stroke-dasharray="6 15"/>
+       <polyline v-if="level===1||asked" :points="guideStroke.map(p=>p.join(',')).join(' ')" stroke="#0a9b95" stroke-width="6" stroke-linecap="round" stroke-dasharray="6 15"/>
        <circle :cx="guideStroke[0][0]" :cy="guideStroke[0][1]" r="16" fill="#0a9b95"/>
       </svg>
       <Trail v-if="!split&&!slip" :name="path" :fraction="fraction" :playing="active||partial" :guide="!!guided" :boost="hint||!!focus||(tries?.count||0)>1" :focus="focus" :faded="!!tries?.count&&!active&&!hint&&!feedback"/>
@@ -643,13 +713,13 @@ async function another(alt=false){
   </div>
   <template v-if="paper&&!theatre">
     <button v-if="running" class="action" @click="status==='paused'?resume():pause()"><Pause v-if="status==='playing'"/><Play v-else/>{{status==='playing'?'暂停':'继续'}}</button>
-    <button class="action" :disabled="blocking" @click="replay(true)"><RotateCw/>慢慢看</button>
+    <button class="action" :disabled="blocking" @click="markHelp();replay(true)"><RotateCw/>{{session.lesson===60&&split?'太空示例':'慢慢看'}}</button>
     <div v-if="single>=0" class="strip-controls">
      <button class="action" aria-label="上一笔" :disabled="!single" @click="study(single-1)">‹</button>
      <button class="action" @click="study(single)">第 {{single+1}} 笔</button>
      <button class="action" aria-label="下一笔" :disabled="single+1>=strokes.length" @click="study(single+1)">›</button>
     </div>
-    <button v-else-if="manualAllowed" class="action" @click="study(0)"><Pencil/>一笔一笔看</button>
+    <button v-else-if="manualAllowed&&(session.lesson!==60||seeExample)" class="action" @click="study(0)"><Pencil/>一笔一笔看</button>
     <button class="action primary" :disabled="blocking" @click="proceed()"><Check/>画好了</button>
   </template>
   <template v-else-if="single>=0">
@@ -669,17 +739,18 @@ async function another(alt=false){
     <button class="action primary" @click="myTurn"><Pencil/>我来画</button>
   </template>
   <template v-else>
+   <input v-if="naming" v-model="workName" class="work-name" aria-label="给画起名字" maxlength="20" placeholder="给画起名（选填）" @keydown.enter="($event.target as HTMLInputElement).blur()"/>
    <button v-if="retry" class="action" :disabled="toolsOff" @click="retryHere"><Pencil/>再试一次</button>
-   <button v-else-if="(path||painting)&&!theatre" class="action" :disabled="toolsOff" @click="replay()"><RotateCw/>再看一遍</button>
-   <button v-if="manualAllowed&&!reference" class="action" :disabled="toolsOff" @click="study(0)"><Pencil/>一笔一笔看</button>
-   <button v-if="scene?.help" class="action" :disabled="toolsOff" @click="help"><Lightbulb fill="#ffdf74"/>{{carry?'慢慢看':'帮帮我'}}</button>
+   <button v-else-if="(path||painting)&&!theatre&&(!openStudy||seeExample)" class="action" :disabled="toolsOff" @click="markHelp();replay()"><RotateCw/>再看一遍</button>
+   <button v-if="manualAllowed&&!reference&&(session.lesson!==60||seeExample)" class="action" :disabled="toolsOff" @click="study(0)"><Pencil/>一笔一笔看</button>
+   <button v-if="scene?.help" class="action" :disabled="toolsOff" @click="help"><Lightbulb fill="#ffdf74"/>{{carry?'慢慢看':session.lesson===60&&split?'太空示例':'帮帮我'}}</button>
    <button class="action" v-if="p3" :disabled="toolsOff" @click="proceed('submit',true)">试一笔</button>
    <button class="action" v-if="tries?.unsure" :disabled="toolsOff" @click="proceed('self')">自己确认</button>
    <button class="action" v-if="tries?.allow&&!tries.unsure" :disabled="toolsOff" @click="proceed('skip')">先往下看</button>
    <button v-if="last&&session.lesson===3" class="action" :disabled="toolsOff" @click="another(true)">再画一个结局</button>
    <button v-if="last&&session.lesson<catalog.length" class="action" :disabled="toolsOff" @click="another()"><ArrowRight/>下一课</button>
    <button v-if="last" class="action" :disabled="toolsOff" @click="leave('gallery',true)"><template v-if="completeBook!==undefined"><BookOpen/>翻开绘本</template><template v-else><Images/>我的画廊</template></button>
-   <button v-if="!rolling" class="action primary" :disabled="toolsOff" @click="proceed()"><Check v-if="nextTitle==='画好了'"/><House v-else-if="last"/><ArrowRight v-else/>{{nextTitle}}</button>
+   <button v-if="!rolling&&!choosing" class="action primary" :disabled="toolsOff" @click="proceed()"><Check v-if="nextTitle==='画好了'"/><House v-else-if="last"/><ArrowRight v-else/>{{nextTitle}}</button>
   </template>
  </aside>
  <aside v-else>
@@ -703,6 +774,10 @@ async function another(alt=false){
 </div>
 </template>
 <style scoped>
+.work-name{width:100%;border:2px solid #64baab;background:#fffdf7;padding:.68em .4em;border-radius:16px;text-align:center;font-size:clamp(13px,1.3vw,20px);color:#175858;box-sizing:border-box}
+.method{font-size:.62em;color:#126e63;background:#d9f4e5;border-radius:20px;padding:.36em .65em;white-space:nowrap}
+.live aside{overflow:auto}
+@media(max-width:700px){.method{display:none}}
 .class-left{display:flex;gap:1vw;align-items:center}
 .paper-example{display:block;width:100%;height:100%;max-width:100%}
 @media(max-width:700px){.heading .chapter,.head-right .sub-only{display:none}.heading{min-width:0;overflow:hidden;white-space:nowrap;font-size:clamp(12px,2.8vw,17px);padding:.35em}.heading span{flex:none}}

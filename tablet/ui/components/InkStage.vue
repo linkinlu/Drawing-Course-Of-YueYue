@@ -9,6 +9,7 @@ import Picture from './Picture.vue'
 const p=defineProps<{art:Art;time:number}>()
 const puppet=ref<HTMLElement>()
 const motion=computed(()=>{
+ if(p.art.base%10===0||p.art.base>=51)return 'exhibit'
  const a=voyage.find(a=>a.lesson===p.art.base)
  return a&&'motion' in a?a.motion:({4:'float',5:'float',6:'glow',7:'sway',8:'glow',9:'house',10:'jump',11:'portrait',12:'spark'} as Record<number,string>)[p.art.base]
 })
@@ -59,6 +60,7 @@ const flecks=computed(()=>{
    if(kind==='launch'){x=500+65*Math.sin(i);y=490+v*267}
    if(kind==='rainbow'){x=158+692*v;y=515-362*Math.sin(Math.PI*v)+i%4*17}
    if(kind==='spark'||kind==='glow'||kind==='house'){x=500+Math.cos(i*4.2)*(100+v*345);y=333+Math.sin(i*4.2)*(115+v*240)}
+   if(kind==='exhibit'){x=i%2?976:24;y=750-v*750}
    return {x,y,v}
  })
 })
@@ -66,7 +68,8 @@ const flecks=computed(()=>{
 <template>
  <Picture v-if="art.photo||art.base<4" :art="art"/>
  <div v-else class="scene-ink" :aria-label="art.title">
-  <VoyageCard :lesson="art.base" :time="clock" backdrop/>
+  <div v-if="motion==='exhibit'" class="mat"/>
+  <VoyageCard v-else :lesson="art.base" :time="clock" backdrop/>
   <div class="puppet" ref="puppet" :style="flight">
    <canvas v-for="([start,w],i) of ranges" :key="start" :data-start="start" :width="w" height="900"
     :style="{left:start/12+'%',width:w/12+'%',transformOrigin:i===0?'right center':'left center',transform:wings?'rotateY('+[wingAngle,0,-wingAngle][i]+'deg)':'none'}"/>
@@ -81,6 +84,7 @@ const flecks=computed(()=>{
  </div>
 </template>
 <style scoped>
+.mat{position:absolute;inset:0;background:#fffcf3}
 .scene-ink,.puppet,.flecks{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
 .scene-ink{pointer-events:none}
 .puppet{perspective:900px;overflow:visible;filter:drop-shadow(2px 3px 0 #ffffffae) drop-shadow(0 5px 6px #25184324)}

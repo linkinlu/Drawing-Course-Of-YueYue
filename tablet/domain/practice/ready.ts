@@ -83,9 +83,6 @@ export function practiceProgress(scene:Pick<Scene,'id'|'layout'|'rule'|'color'|'
  const expected=goals.reduce((n,g)=>n+g.length,0)
  const reference=bounds(paths.flat().map(([x,y])=>({x,y})))
  const scale=box.size/reference.size
- // In the final twelve creative prompts the example is optional. A child
- // may invent a different silhouette or arrangement.
- if(Number(scene.id.split('-')[0])>=49&&box.size>=42&&travelled>=Math.min(expected*.38,230)&&count>=Math.min(2,paths.length))return done
  const guide=goals.findIndex(g=>!covered(g,points))
  // A half-finished scalloped edge or fan can look exactly like a smaller
  // version. Compare its span with the child's own dome or shell first.

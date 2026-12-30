@@ -1,7 +1,6 @@
-import {closingKey} from '../common/workshops.ts'
-import {studioArt} from './studioArt.ts'
-import {quests} from './quests.ts'
-import {layerKey,islands} from './voyage.ts'
+import {studies,studioLines} from './studies.ts'
+import {experiment} from './experiments.ts'
+import {layerKey,voyage} from './voyage.ts'
 import type {Layout,Scene,Pack} from './catalog.ts'
 function scene(id:string,title:string,layout:Layout,cues:string,path?:string,help?:string,extra:Partial<Scene>={}):Scene{
  const [tablet,paper=tablet]=cues.split('|')
@@ -55,28 +54,27 @@ export const catalog:Pack[]=[
    scene('3-P2','摆上蛋糕','prep','CP3 CP4','gift')
   ],warm:scene('3-X','试一笔','warmup','CX1 CX2','warm','CX3')}
 ]
-for(const {lesson,key,title,objective,steps} of islands){
- const id=lesson+'-0'
+// Keep V1 scene identities for drafts, backups and gallery playback. New studies
+// use a separate suffix space, leaving the old colour, free and ending IDs intact.
+for(const p of catalog){
+ const first=p.scenes[0],cue=studies[p.lesson-1].intro
+ first.cues=[...first.cues,cue];first.paperCues=[...first.paperCues,cue]
+}
+for(const {lesson,key,title} of voyage){
+ const plan=studies[lesson-1]
+ const id=lesson+'-0',short=lesson<13
+ // Only keep story beats that still fit the new subject and drawing goal.
+ const bridge=[4,5,6,7,8,9,12,14,15,16,17,18,19,21,22,23,26,27,28,29,32,33,35,36,38,39,42,43,44,46,48,49,53,54,56,59,60]
+ const lead=bridge.includes(lesson)?key+'01 ':lesson===13?'V1301 V1302 ':''
+ const story=lead+plan.intro+(({16:' V1602',40:' ZA9022',41:' W4101',55:' W5501',60:' ZA9000'} as Record<number,string>)[lesson]||'')
+ const objective=plan.skill+' · '+studioLines[plan.free].text
  catalog.push({lesson,lessonId:'L'+String(lesson).padStart(2,'0'),version:'1.0-web.1',title,objective,artwork:title,prep:[],
   scenes:[
-   scene(id+1,title,'story',key+'01'),
-   ...steps.slice(0,3).map((name,i)=>scene(id+(i+2),name,'split',key+'0'+(i+2),layerKey(key,i),key+'0'+(i+2))),
-   scene(id+5,steps[3],'free',key+'05',undefined,undefined,{finalWork:true}),
-   scene(id+6,'旅行画册','finale',key+'06')
+   scene(id+1,title,'story',story),
+   ...plan.steps.map(({label,line},i)=>scene(i<3?id+(2+i):lesson+'-study'+i,label,'split',line,layerKey(key,i),line)),
+   scene(short?lesson+'-palette':id+5,experiment(lesson).title,'color',plan.paint!.line,undefined,plan.paint!.line,{color:experiment(lesson)}),
+   scene(id+(short?5:6),lesson%10?'换个画法':'我的创作','free',plan.free,undefined,'ZA9021',{finalWork:true}),
+   scene(id+(short?6:7),lesson%10?'看一看，讲一讲':'我的小画展','finale',plan.end+(lesson===60?' ZA9023':''))
   ]})
 }
-for(const q of [...quests,...studioArt]){
- const workshop=q.lesson>=25
- const {lesson,key,title,objective,steps,color}=q
- const id=lesson+'-0'
- catalog.push({lesson,lessonId:'L'+lesson,version:'1.0-web.1',title,objective,artwork:title,prep:[],scenes:[
-  scene(id+1,title,'story',workshop?key+'01':key+'01 '+key+'02'),
-  ...steps.slice(0,3).map((name,i)=>scene(id+(i+2),name,'split',key+'0'+(i+(workshop?2:3)),layerKey(key,i),key+'0'+(i+(workshop?2:3)))),
-  scene(id+5,color.title,'color',workshop?(color.mode==='pair'?'VB06':'VB02'):key+'06',undefined,'VB03',{color}),
-  scene(id+6,steps[3],'free',key+(workshop?'05':'07'),undefined,undefined,{finalWork:true}),
-  scene(id+7,'画里的故事','finale',workshop?closingKey(lesson):key+'08 '+key+'09')
- ]})
-}
-
-// The single-file build and local development already contain every chapter.
 export const chapterURLs:string[]=[]

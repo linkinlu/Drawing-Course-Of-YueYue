@@ -1,9 +1,11 @@
+import {studioLines} from '../lessons/studies.ts'
 import {pictureLines} from '../pictures/narration.ts'
 import {workshopLines} from './workshops.ts'
 import {adventureLines} from './adventures.ts'
 // 课程脚本逐条编号。字幕与配音使用同一份文字。
 export const lines:Record<string,{speaker:string;text:string}> = {
   ...adventureLines(),
+  ...studioLines,
   ...pictureLines,
   ...workshopLines(),
   VB05: {speaker:"朵朵",text:"今天的三幅画，合成一本故事书啦。点小书，翻开看看吧。"},

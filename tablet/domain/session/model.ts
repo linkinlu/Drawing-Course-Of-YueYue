@@ -1,3 +1,4 @@
+import type {Observation} from '../practice/growth.ts'
 import {packFor,lookup,type Lesson,type Mode,type Rule,type Pack} from '../../../content/lessons/catalog.ts'
 import type {Stroke} from '../drawing/paper.ts'
 import type {LocalPicture} from '../practice/imported.ts'
@@ -6,6 +7,7 @@ export type Outcome='drawing'|'photo'|'paper_only'|'no_art'|'oral'
 export type Attempt={count:number;seen:string[];help:boolean;allow:boolean;unsure:boolean;feedback:string;focus?:'start'|'short'|'direction'|'unsure';outcome?:'skip'|'pass'|'self'}
 export type Position={scene:string;part:number;back?:string;helpCount:number}
 export type Session={
+ studioVersion?:2;observations?:Record<string,Observation>;dream?:number;
  id:string;lesson:Lesson;version:string;mode:Mode;entry:'direct'|'next'|'alternate';updated:number;
  positions:Partial<Record<Mode,Position>>; attempts:Partial<Record<Rule,Attempt>>;
  draft?:string;result?:{kind:Outcome;art?:string;at:number};finished?:number
@@ -35,13 +37,14 @@ export const findArt=(b:Library,id?:string)=>b.works.find(a=>a.id===id)
 export function begin(n:Lesson,mode:Mode,entry:Session['entry']='direct'):Session{
  const p=packFor(n)
  const id=entry==='alternate'?(mode==='paper'&&p.prep.length?p.prep[0].id:'3-04'):p.scenes[0].id
- return {id:uid(),lesson:n,version:p.version,mode,entry,positions:{[mode]:atScene(id)},attempts:{},updated:0}
+ return {id:uid(),lesson:n,studioVersion:2,version:p.version,mode,entry,positions:{[mode]:atScene(id)},attempts:{},updated:0}
 }
 // Keep a separate session per surface so finishing a paper drawing never
 // consumes a tablet draft. Switching after the intro starts at the first
 // drawing demonstration if the other surface has no prior work yet.
 export function changeSurface(s:Session,mode:Mode){
  const next=begin(s.lesson,mode,s.entry)
+ if(s.dream!==undefined)next.dream=s.dream
  const p=packFor(s.lesson)
  if(current(s).layout==='story')next.positions[mode]={...pos(s)}
  else next.positions[mode]=atScene(mode==='paper'&&p.prep.length?p.prep[0].id:p.scenes.find(t=>t.layout!=='story')!.id)

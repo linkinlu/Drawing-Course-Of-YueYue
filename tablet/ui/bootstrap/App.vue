@@ -15,6 +15,7 @@ import Home from '../screens/home/Home.vue'
 import Ocean from '../components/Ocean.vue'
 import Workspace from '../screens/classroom/Workspace.vue'
 import Family from '../screens/family/Family.vue'
+import GrowthBook from '../components/GrowthBook.vue'
 import AlbumShelf from '../components/AlbumShelf.vue'
 import Picture from '../components/Picture.vue'
 const modeKey='mili.mode'
@@ -59,7 +60,7 @@ const studio=shallowRef<Art>()
 const chosen=computed(()=>findArt(book.value,artId.value))
 const resumes=computed(()=>book.value.sessions.filter(s=>s.lesson===lesson.value&&s.mode===mode.value&&!completed(s)))
 const filter=ref('全部')
-const groups=['全部','故事绘本','课堂','看图学画','自由创作','未完成']
+const groups=['全部','成长记','故事绘本','课堂','看图学画','自由创作','未完成']
 const openChapter=ref<number>()
 function openBook(n:number){
  navigate('gallery')
@@ -192,7 +193,8 @@ onUnmounted(()=>window.removeEventListener('beforeunload',unload))
      <div class="head-right"><button class="round" aria-label="新建画作" @click="navigate('studio')"><Plus/></button></div>
     </header>
     <div class="filters"><button v-for="name of groups" :key="name" :aria-pressed="name===filter" @click="openChapter=undefined;filter=name">{{name}}</button></div>
-    <AlbumShelf v-if="filter==='故事绘本'" :works="gallery" :start="openChapter" @map="navigate('map')" @close="openChapter=undefined"/>
+    <GrowthBook v-if="filter==='成长记'" :book="book" @view="view"/>
+    <AlbumShelf v-else-if="filter==='故事绘本'" :works="gallery" :start="openChapter" @map="navigate('map')" @close="openChapter=undefined"/>
     <div class="gallery" v-else-if="works.length">
       <button v-for="a in works" :key="a.id" @click="view(a)">
        <div><Picture :art="a" small/></div>

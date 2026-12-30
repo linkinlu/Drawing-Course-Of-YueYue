@@ -2,7 +2,7 @@ import type {Path} from './paths.ts'
 import type {Lesson} from './catalog.ts'
 import {adventures,voiceKey} from '../common/adventures.ts'
 
-export type ColorMode='mix'|'pair'|'mirror'|'accent'|'rhythm'
+export type ColorMode='value'|'temperature'|'balance'|'gradient'|'wash'|'glow'|'mood'|'series'|'mix'|'pair'|'mirror'|'accent'|'rhythm'
 export type ColorTask={mode:ColorMode;swatches:string[];title:string}
 export type Quest={
  lesson:Lesson;key:string;title:string;objective:string;steps:string[]

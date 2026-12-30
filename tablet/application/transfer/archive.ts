@@ -1,3 +1,4 @@
+import {skillNames} from '../../../content/lessons/studies.ts'
 import {catalog,lookup,packFor} from '../../../content/lessons/catalog.ts'
 import {inside,brushes} from '../../domain/drawing/paper.ts'
 import {uid,type Library} from '../../domain/session/model.ts'
@@ -32,6 +33,15 @@ export function validateBook(b:Library){
  for(const s of b.sessions){
   const p=packFor(s.lesson)
   check(key(s.id)&&p&&p.version===s.version&&['tablet','paper'].includes(s.mode)&&s.positions[s.mode]&&s.attempts,'课次或课程版本不兼容')
+  if(s.studioVersion!==undefined)check(s.studioVersion===2)
+  if(s.dream!==undefined)check(s.lesson===60&&n(s.dream)&&s.dream<6)
+  if(s.observations!==undefined){
+   check(s.observations&&typeof s.observations==='object'&&!Array.isArray(s.observations))
+   for(const [id,row] of Object.entries(s.observations)){
+    check(lookup(p,id)&&row&&skillNames.includes(row.skill)&&n(row.at)&&n(row.level)&&row.level>=1&&row.level<=5&&
+     typeof row.hint==='boolean'&&['observed','self','later'].includes(row.result),'成长记录不完整')
+   }
+  }
   for(const [mode,pos]of Object.entries(s.positions)){
    const t=lookup(p,pos.scene)
    check(t&&['tablet','paper'].includes(mode)&&n(pos.part)&&n(pos.helpCount)&&pos.part<=(t.checkpoint?1:0)&&

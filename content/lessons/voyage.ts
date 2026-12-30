@@ -1,3 +1,5 @@
+import {studies} from './studies.ts'
+import {boards} from './boards.ts'
 import {studios} from '../common/workshops.ts'
 import {studioArt} from './studioArt.ts'
 import {quests} from './quests.ts'
@@ -20,7 +22,8 @@ function trip(lesson:Lesson,key:string,title:string,objective:string,steps:strin
  return {lesson,key,title,objective,steps,layers,paints}
 }
 const pink='#ff97ac',gold='#ffd061',mint='#7dddd1',lilac='#baaff5',ink='#463551',cream='#fff7cc',sky='#71c4ed'
-export const chapters=['海底派对','珊瑚湾','甜甜岛','恐龙谷','彩虹魔法森林','公主的秘密花园','动物运动会','星空奇遇记',...studios.map(s=>s[0])]
+export const chapters=['海底派对','珊瑚湾','甜甜岛','海底到山谷','彩虹魔法森林','公主的秘密花园','动物运动会','星空奇遇记',...studios.map(s=>s[0])]
+chapters[9]='飞鸟与赛场';chapters[13]='早餐与街角';chapters[16]='未来工坊'
 export const stamps=['🎂','🐠','🏰','🦕','🌈','🌷','🏅','🚀',...studios.map(s=>s[1])]
 // Keep illustration keys distinct from the original H1/H2/S1 exercises.
 export const layerKey=(key:string,i:number)=>'voyage-'+key+'-'+(i+2)
@@ -71,5 +74,34 @@ export const islands=[
   [oval(617,162,89),star(808,198,52),star(420,102,41)]
  ],[[mint,lilac],[],[cream,gold,gold]])
 ]
-export const voyage=[...islands,...quests,...studioArt]
+export const voyage=[...islands,...quests,...studioArt].map(v=>{
+ const {title}=studies[v.lesson-1]
+ const board=boards[v.lesson]||v
+ const layers=board.layers.map(group=>[...group]),paints=board.paints.map(group=>[...group])
+ const add=(i:number,path:Path,color='none')=>{
+   while(paints[i].length<layers[i].length)paints[i].push('none')
+   layers[i].push(path);paints[i].push(color)
+ }
+ switch(v.lesson){
+   case 19:add(0,oval(736,278,10),ink);break
+   case 25:add(2,line(570,491,691,450));break
+   case 27:layers[0]=[oval(500,164,61),oval(500,428,35,203)];break
+   case 31:layers[1][1]=layers[1][1].map(([x,y])=>[x,y+(350-y)*.32]);break
+   case 33:layers[0][0]=[[710,488],[614,360],[504,267],[330,205],[216,240],[149,345],[164,433],[234,476],[382,556],[558,575],[710,488]];layers[1][0][0]=[710,488];layers[1][0][6]=[710,488];add(2,oval(357,94,12,21),sky);add(2,oval(529,141,12,19),sky);break
+   case 34:add(2,oval(372,116,20),gold);add(2,oval(614,116,20),gold);break
+   case 35:add(2,oval(575,286,14,22),ink);break
+   case 36:add(0,oval(125,103,51),gold);add(2,arch(523,453,23,-24));add(2,arch(477,453,23,-24));break
+   case 37:layers[1]=[[[291,600],[329,649],[744,649],[751,303],[709,288]],layers[1][0]];paints[1]=['#c0804f',pink];break
+   case 39:layers[1]=[[...arch(500,400,157,-139),[343,400]]];layers[2]=[arch(455,400,85,89),arch(601,400,61,73),oval(694,303,48)];break
+   case 41:add(2,oval(590,466,49,24),pink);add(2,oval(587,427,14),gold);add(2,oval(424,504,9),gold);break
+   case 42:for(const [x,y] of [[282,311],[498,308],[714,315]])add(2,oval(x,y,41,46),cream);break
+   case 44:add(1,[[90,459],[144,323],[191,459],[90,459]],'#a1d4c8');add(1,line(144,460,144,501));add(2,[[494,437],[494,342],[563,342],[563,437]],sky);add(2,line(481,441,303,646));add(2,line(575,441,397,646));break
+   case 46:layers[1]=[curve(t=>[96+790*t,83+68*Math.sin(Math.PI*t)]),line(329,137,329,182),line(716,125,716,281)];layers[2]=layers[2].map(path=>path.map(([x,y])=>[x+(y-538)*.42,y]));break
+   case 47:layers[1]=[...Array.from({length:4},(_,j)=>curve(t=>{const k=(j+t*.85)/4;return [140+720*k,411+165*Math.sin(k*Math.PI)]}))];paints[1]=[];break
+   case 49:add(2,[[651,459],[651,343],[712,343],[712,422]],gold);break
+   case 48:layers[1]=layers[1].map((path,i)=>i<3?path:path.map(([x,y])=>[703+(x-703)*.65,388+(y-388)*.65]));break
+ }
+ if(layers.length!==studies[v.lesson-1].steps.length)throw Error('示范数量 '+v.lesson)
+ return {...v,title,layers,paints}
+})
 export type Trip=typeof voyage[number]

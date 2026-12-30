@@ -9,7 +9,7 @@ import art from '../../../../content/art/home.webp'
 import {catalog,packFor,type Mode,type Lesson} from '../../../../content/lessons/catalog.ts'
 import {dialogue as lines} from '../../../../content/common/dialogue.ts'
 import {completed,type Library} from '../../../domain/session/model.ts'
-import {chapters,stamps} from '../../../../content/lessons/voyage.ts'
+import {grades,studies} from '../../../../content/lessons/studies.ts'
 import VoyageCard from '../../components/VoyageCard.vue'
 import ModePicker from '../../components/ModePicker.vue'
 import Picture from '../../components/Picture.vue'
@@ -20,12 +20,9 @@ const recent=computed(()=>props.book.sessions.find(s=>s.mode===props.mode&&!comp
 const other=computed(()=>props.book.sessions.find(s=>s.mode!==props.mode&&!completed(s)&&!done(s.lesson)&&!props.locked.includes(s.lesson)))
 const next=computed(()=>catalog.find(p=>!done(p.lesson)&&!props.locked.includes(p.lesson)))
 const focus=computed(()=>recent.value?packFor(recent.value.lesson):other.value?packFor(other.value.lesson):next.value)
-const chapter=ref(Math.floor(((focus.value?.lesson||1)-1)/3))
-const phases=['海底到恐龙谷','彩虹与星空','动物观察','生活写生','独立创作']
-const group=computed(()=>Math.floor(chapter.value/4))
-const section=computed(()=>chapters.map((title,i)=>({title,i})).slice(group.value*4,group.value*4+4))
-const selected=computed(()=>catalog.slice(3*chapter.value,3*chapter.value+3))
-const pageTitle=computed(()=>focus.value?chapters[Math.floor((focus.value.lesson-1)/3)]:'我的小画展')
+const chapter=ref(Math.floor(((focus.value?.lesson||1)-1)/10))
+const selected=computed(()=>catalog.slice(10*chapter.value,10*chapter.value+10))
+const pageTitle=computed(()=>focus.value?grades[Math.floor((focus.value.lesson-1)/10)]:'我的小画展')
 const label=computed(()=>recent.value?'继续上课':!focus.value?'回顾课程':'开始第 '+focus.value.lesson+' 课')
 function openChinese(){location.search='?chinese'}
 function go(){
@@ -54,7 +51,7 @@ function clearNotice(){
 }
 watch(()=>props.map,map=>{
  reader.silence();clearNotice()
- if(map){chapter.value=Math.floor(((focus.value?.lesson||1)-1)/3);reader.say(lines.UV15.text)}
+ if(map){chapter.value=Math.floor(((focus.value?.lesson||1)-1)/10);reader.say(lines.UV15.text)}
 })
 watch(reader.reading,playing=>{if(!playing&&say.value&&!muted.value&&available.value)clearNotice()})
 onUnmounted(()=>clearTimeout(timer))
@@ -89,23 +86,47 @@ function greet(id:string){
   <nav><button @click="emit('page','map')"><Map/>全部课程</button><button @click="emit('page','pictures')"><ImagePlus/>看图学画</button><button @click="emit('page','studio')"><Palette/>自由画室</button><button @click="emit('page','gallery')"><Images/>我的画廊</button></nav>
  </div>
  <template v-else>
-  <header><button class="round" aria-label="回首页" @click="emit('page','home')"><House/></button><div class="heading"><span>故事地图</span>{{phases[group]}} · {{group+1}} / {{phases.length}}</div><ModePicker class="compact map-mode" :mode="mode" :disabled="disabled" @select="emit('mode',$event)"/></header>
-  <div class="chapters">
-   <button class="turn" aria-label="上一组故事" :disabled="!group" @click="chapter=group*4-1"><ChevronLeft/></button>
-   <button v-for="{title,i} in section" :key="title" :aria-pressed="chapter===i" @click="chapter=i">
-    <span aria-hidden="true">{{stamps[i]}}</span>{{title}}
-   </button>
-   <button class="turn" aria-label="下一组故事" :disabled="group+1===phases.length" @click="chapter=group*4+4"><ChevronRight/></button>
-  </div>
-  <div class="journey" :key="chapter">
-   <button v-for="p of selected" :key="p.lesson" :disabled="locked.includes(p.lesson)" @click="emit('open',p.lesson)">
-    <small>{{locked.includes(p.lesson)?'课包需要检查':recent?.lesson===p.lesson?'最近练习':next?.lesson===p.lesson?'推荐学习':done(p.lesson)?'学过啦':'自由探索'}}<Check v-if="done(p.lesson)"/></small>
-    <Picture v-if="p.lesson<=3" :base="p.lesson"/><div v-else class="picture"><VoyageCard :lesson="p.lesson"/></div><strong>{{p.lesson}} · {{p.title}}<ChevronRight/></strong>
-   </button>
+  <header><button class="round" aria-label="回首页" @click="emit('page','home')"><House/></button><div class="heading"><span>故事地图</span>第 {{chapter+1}} 站 · {{grades[chapter]}}</div><ModePicker class="compact map-mode" :mode="mode" :disabled="disabled" @select="emit('mode',$event)"/></header>
+  <div class="routes">
+   <div class="stops">
+    <button v-for="(title,i) in grades" :key="title" :aria-pressed="chapter===i" @click="chapter=i">
+      <span>{{i+1}}</span>{{title}}
+    </button>
+   </div>
+   <div class="projects" :key="chapter">
+    <button v-for="p of selected" :key="p.lesson" :class="{milestone:p.lesson%10===0}" :disabled="locked.includes(p.lesson)" @click="emit('open',p.lesson)">
+     <div class="print">
+      <Picture v-if="p.lesson<=3" :base="p.lesson"/><VoyageCard v-else :lesson="p.lesson"/>
+      <span v-if="done(p.lesson)"><Check/></span>
+      <small v-else-if="p.lesson%10===0"><Star fill="#ffdf73"/>小画展</small>
+      <small v-else-if="recent?.lesson===p.lesson||next?.lesson===p.lesson">{{recent?.lesson===p.lesson?'续画':'推荐'}}</small>
+     </div>
+     <strong>{{p.lesson}} · {{p.title}}</strong>
+     <em>{{locked.includes(p.lesson)?'请检查课包':p.lesson%10===0?'综合创作':studies[p.lesson-1].skill}} · {{p.lesson<4?'试一试':studies[p.lesson-1].steps[0].label}}</em>
+    </button>
+   </div>
   </div>
  </template>
 </template>
 <style scoped>
+.routes{display:flex;flex:1;min-height:0;flex-direction:column;padding:1.5vh 3vw 3vh;gap:2vh}
+.stops{display:flex;justify-content:center;gap:1vw;flex-wrap:wrap}
+.stops button{display:flex;align-items:center;gap:.45em;font-size:clamp(13px,1.38vw,24px);padding:.5em .8em;border-radius:22px;background:#fffbee;box-shadow:0 4px #235c7036;color:#204956}
+.stops button[aria-pressed=true]{background:#106c68;color:white}
+.stops span,.print span{background:#ffe08d;display:grid;place-items:center;width:1.65em;height:1.65em;border-radius:50%;color:#734a2d}
+.projects{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-rows:minmax(155px,1fr);flex:1;gap:2.4vh 1.6vw;min-height:0;overflow:auto;padding:.7vh .5vw 1.4vh}
+.projects button{border:4px solid #fffdf6;border-radius:22px;background:#fffdf5;box-shadow:0 5px #18767169;padding:.4em .4em .6em;display:flex;flex-direction:column;align-items:center;gap:.32em;min-width:0;color:#244758;font-size:clamp(14px,1.42vw,26px)}
+.projects .milestone{border-color:#ffba42;background:#fff2d2;box-shadow:0 5px #cc873b}
+.print{width:100%;flex:1;min-height:0;position:relative;border-radius:14px;overflow:hidden;background:#f6e6c7}
+.print :deep(.trip-card),.print :deep(.picture){position:absolute;inset:0}
+.print small,.print span{position:absolute;top:.44em;left:.44em;display:flex;align-items:center;justify-content:center;background:#126e65;color:white}
+.print small{padding:.22em .55em;border-radius:14px;font-size:.75em;gap:.3em}
+.print .lucide{width:1em;height:1em}
+.milestone small{background:#934c25}
+.projects strong{line-height:1.25}.projects em{font-size:.77em;color:#406b70;font-style:normal}
+@media(max-aspect-ratio:1/1){.projects{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(170px,1fr)}.stops button{width:30%;justify-content:center;padding:.4em .2em}.routes{padding:1vh 1.4vw}}
+@media(max-width:560px){.projects{grid-template-columns:repeat(2,minmax(0,1fr))}.stops button{font-size:12px}}
+
 .chinese-entry{position:absolute;z-index:3;right:calc(3.5vw + max(50px,8vh));top:2.5vh;min-height:44px;padding:0 1em;background:#fff9df;border-radius:25px;color:#136d65;box-shadow:0 3px #196b7950}
 @media(max-width:720px){.chinese-entry{right:2.5vw;top:calc(3vh + 54px)}}
 .choose-mode{position:absolute;z-index:3;top:2vh;left:50%;transform:translateX(-50%)}
