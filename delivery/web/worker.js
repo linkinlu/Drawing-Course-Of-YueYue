@@ -56,7 +56,7 @@ self.addEventListener('fetch',event=>{
  let url=req.url
  if(req.mode==='navigate'){
   const route=new URL(url)
-  if(route.pathname===new URL(scope).pathname||route.pathname===new URL('index.html',scope).pathname)
+  if(['','index.html','chinese'].some(path=>route.pathname===new URL(path,scope).pathname))
    url=absolute('index.html')
  }
  if(shell.has(url)||data.has(url))event.respondWith(serve(url,req))

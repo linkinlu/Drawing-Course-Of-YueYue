@@ -27,6 +27,7 @@ const section=computed(()=>chapters.map((title,i)=>({title,i})).slice(group.valu
 const selected=computed(()=>catalog.slice(3*chapter.value,3*chapter.value+3))
 const pageTitle=computed(()=>focus.value?chapters[Math.floor((focus.value.lesson-1)/3)]:'我的小画展')
 const label=computed(()=>recent.value?'继续上课':!focus.value?'回顾课程':'开始第 '+focus.value.lesson+' 课')
+function openChinese(){location.search='?chinese'}
 function go(){
  clearNotice();reader.silence()
  if(recent.value)emit('resume',recent.value.id)
@@ -65,6 +66,7 @@ function greet(id:string){
 </script>
 <template>
  <div v-if="!map" class="storybook">
+  <button class="chinese-entry" @click="openChinese">学汉字</button>
   <ModePicker class="choose-mode" :mode="mode" :disabled="disabled" @select="emit('mode',$event)"/>
   <button class="round settings" aria-label="家长工具" @click="clearNotice();reader.silence();emit('page','family')"><Settings/></button>
   <button class="home-sound" :class="{round:available&&!muted}" :aria-label="muted?'打开声音':available?'关闭声音':'点我听声音'" @click="sound">
@@ -104,6 +106,8 @@ function greet(id:string){
  </template>
 </template>
 <style scoped>
+.chinese-entry{position:absolute;z-index:3;right:calc(3.5vw + max(50px,8vh));top:2.5vh;min-height:44px;padding:0 1em;background:#fff9df;border-radius:25px;color:#136d65;box-shadow:0 3px #196b7950}
+@media(max-width:720px){.chinese-entry{right:2.5vw;top:calc(3vh + 54px)}}
 .choose-mode{position:absolute;z-index:3;top:2vh;left:50%;transform:translateX(-50%)}
 .map-mode{justify-self:end}
 @media(max-aspect-ratio:1/1){.storybook .invite{top:calc(6vh + 26px);height:37%}.heading span{display:none}}

@@ -15,7 +15,7 @@ if(lan) for(const [name,group] of Object.entries(networkInterfaces())){
 if(lan&&addresses.length===1) console.warn('未发现家庭局域网地址。当前仅电脑可用，请将电脑和平板接入同一家庭网络后重启此窗口。')
 for(const address of new Set(addresses)){
  const server=createServer((req,res)=>{
-   if(!['GET','HEAD'].includes(req.method)||!['/','/index.html'].includes(req.url))return res.writeHead(404).end()
+    if(!['GET','HEAD'].includes(req.method)||!['/','/index.html','/chinese','/?chinese','/index.html?chinese'].includes(req.url))return res.writeHead(404).end()
    res.writeHead(200,{
      'Content-Type':'text/html; charset=utf-8','Content-Length':html.length,
      'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
