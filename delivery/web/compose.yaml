@@ -1,0 +1,22 @@
+name: duoduo-web
+services:
+  classroom:
+    build:
+      context: ../..
+      dockerfile: delivery/web/Dockerfile
+    image: duoduo-classroom:web-1.1
+    restart: unless-stopped
+    ports:
+      - "${CLASSROOM_IP:-127.0.0.1}:${CLASSROOM_PORT:-4180}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=8m,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD","wget","-q","--spider","http://127.0.0.1:8080/index.html"]
+      interval: 15s
+      start_period: 5s
+      timeout: 4s
+      retries: 3

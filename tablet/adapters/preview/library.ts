@@ -16,11 +16,12 @@ export function libraryPort(area:string):LibraryPort {
     return new Promise<Library>((resolve,reject)=>{
      const t=db.transaction(['meta','art'])
      const m=t.objectStore('meta').get('index'),all=t.objectStore('art').getAll()
+     const pictures=t.objectStore('meta').get('pictures')
      t.onabort=()=>reject(t.error)
      t.oncomplete=()=>{
        const rows=all.result as Art[]
        if(!m.result&&rows.length){reject(Error('作品索引缺失'));return}
-       resolve({...m.result||emptyBook(),works:rows.sort((a,b)=>b.updated-a.updated)})
+       resolve({...m.result||emptyBook(),pictures:pictures.result,works:rows.sort((a,b)=>b.updated-a.updated)})
      }
     })
    },
@@ -34,7 +35,9 @@ export function libraryPort(area:string):LibraryPort {
         reject(Error('另一个窗口已更新。请先导出当前画稿，再重新打开。'));t.abort();return
        }
        try{
-        const {works,...index}=after
+        // Avoid cloning every reference photo when the child lifts the pen.
+        const {works,pictures,...index}=after
+        if(pictures!==before.pictures)meta.put(pictures||[],'pictures')
         const old=new Map(before.works.map(a=>[a.id,a]))
         for(const a of works){
          if(old.get(a.id)!==a)art.put(a)

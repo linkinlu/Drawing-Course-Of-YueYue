@@ -1,10 +1,12 @@
 node_modules/
 dist/
+dist-web/
 *.log
 quality/.tmp/
 content/source/*.dat
 .env*
 /release/
+/配音试听/
 coverage/
 .vite/
 *.tsbuildinfo

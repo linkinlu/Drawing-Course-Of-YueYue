@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import {computed} from 'vue'
-import {cream,paths} from '../../../content/lessons/paths.ts'
+import {cream,paths,type Path} from '../../../content/lessons/paths.ts'
 import {pencil} from '../../domain/course/pencil.ts'
-const props=defineProps<{name?:string;under?:string[];fraction:number;playing:boolean;guide?:boolean;boost?:boolean;still?:boolean;faded?:boolean;focus?:string}>()
-const strokes=computed(()=>paths[props.name||'']||[])
+const props=defineProps<{tracks?:Path[];name?:string;under?:string[];fraction:number;playing:boolean;guide?:boolean;boost?:boolean;still?:boolean;faded?:boolean;focus?:string}>()
+const strokes=computed(()=>props.tracks||paths[props.name||'']||[])
 const colors=['#293748','#fd7559','#299f9e','#9953c2','#ff942d']
 const frame=computed(()=>strokes.value.length?pencil(strokes.value,props.fraction):undefined)
 const tip=computed(()=>frame.value?.tip)

@@ -4,7 +4,7 @@ import {chapters,stamps} from '../../../content/lessons/voyage.ts'
 export function originals(works:Art[]){
  const pages=new Map<number,Art>()
  for(const a of works){
-   if(!a.finished||a.kind!=='class'||!a.base||a.photo)continue
+   if(!a.finished||a.kind==='free'||!a.base)continue
    const old=pages.get(a.base)
    if(!old||a.created>old.created)pages.set(a.base,a)
  }

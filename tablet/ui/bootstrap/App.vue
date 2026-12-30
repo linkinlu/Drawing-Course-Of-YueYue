@@ -3,11 +3,14 @@ import {dialogue as lines} from '../../../content/common/dialogue.ts'
 import {useReader} from '../../runtime/playback/reader.ts'
 import {watch,ref,computed,shallowRef,onMounted,onUnmounted} from 'vue'
 import {House,X,Play,Trash2,Plus,Pencil,RefreshCw,Download,Check} from 'lucide-vue-next'
-import {begin,detach,findArt,newArt,touch,completed,resumeTablet,tabletPosition,type Art,type Session} from '../../domain/session/model.ts'
-import {catalog,packFor,lookup,type Lesson} from '../../../content/lessons/catalog.ts'
+import {begin,detach,findArt,newArt,touch,completed,changeSurface,pos,resumeTablet,type Art,type Session} from '../../domain/session/model.ts'
+import {catalog,packFor,lookup,chapterURLs,type Mode,type Lesson} from '../../../content/lessons/catalog.ts'
+import {loadChapter,hasChapter} from '../../application/creation/chapter.ts'
 import {inspect} from '../../domain/course/validate.ts'
 import {libraryPort} from '../../adapters/preview/library.ts'
 import {useLibrary} from '../../application/creation/library.ts'
+import PictureRoom from '../screens/pictures/PictureRoom.vue'
+import {pictureById} from '../../../content/pictures/catalog.ts'
 import Home from '../screens/home/Home.vue'
 import Ocean from '../components/Ocean.vue'
 import Workspace from '../screens/classroom/Workspace.vue'
@@ -15,27 +18,61 @@ import Family from '../screens/family/Family.vue'
 import AlbumShelf from '../components/AlbumShelf.vue'
 import Picture from '../components/Picture.vue'
 const sandbox=location.hash==='#restore'
+const modeKey=sandbox?'mili.restore.mode':'mili.mode'
+const mode=ref<Mode>('tablet')
+try{if(localStorage.getItem(modeKey)==='paper')mode.value='paper'}catch{/* private session */}
+function remember(value:Mode){
+ mode.value=value
+ try{localStorage.setItem(modeKey,value)}catch{/* still remembered until reload */}
+}
 const lib=useLibrary(libraryPort(sandbox?'check':'family'))
 const {book,ready,load,transact,error,dirty,flush,blocking}=lib
-const locked=catalog.filter(p=>!inspect(p).playable).map(p=>p.lesson)
-type Page='home'|'map'|'lesson'|'studio'|'gallery'
+const locked=chapterURLs.length?[]:catalog.filter(p=>!inspect(p).playable).map(p=>p.lesson)
+const fetching=ref<Lesson>(),loadFailed=ref(false)
+let request:AbortController|undefined,retry:(()=>void)|undefined
+function dismissLoad(){
+ request?.abort()
+ request=undefined;fetching.value=undefined;loadFailed.value=false
+}
+async function prepare(n:Lesson,again:()=>void){
+ if(request)return false
+ const controller=request=new AbortController()
+ fetching.value=n;loadFailed.value=false;retry=again
+ const timer=window.setTimeout(()=>controller.abort(),15000)
+ try{
+  await loadChapter(n,controller.signal)
+  if(request!==controller)return false
+  fetching.value=undefined
+  return true
+ }catch{
+  if(request===controller)loadFailed.value=true
+  return false
+ }finally{
+  clearTimeout(timer)
+  if(request===controller)request=undefined
+ }
+}
+onUnmounted(dismissLoad)
+const initialPicture=ref('')
+type Page='pictures'|'home'|'map'|'lesson'|'studio'|'gallery'
 const page=ref<Page>('home'),modal=ref(''),lesson=ref<Lesson>(1),sid=ref(''),artId=ref('')
 const studio=shallowRef<Art>()
 const chosen=computed(()=>findArt(book.value,artId.value))
-const resumes=computed(()=>book.value.sessions.filter(s=>s.lesson===lesson.value&&!completed(s)))
+const resumes=computed(()=>book.value.sessions.filter(s=>s.lesson===lesson.value&&s.mode===mode.value&&!completed(s)))
 const filter=ref('全部')
-const groups=['全部','故事绘本','课堂','自由创作','未完成']
+const groups=['全部','故事绘本','课堂','看图学画','自由创作','未完成']
 const openChapter=ref<number>()
 function openBook(n:number){
  navigate('gallery')
  openChapter.value=n
  filter.value='故事绘本'
 }
-const gallery=computed(()=>book.value.works.filter(a=>a.kind!=='photo'))
-const works=computed(()=>gallery.value.filter(a=>filter.value==='全部'||filter.value===(a.kind==='class'?'课堂':'自由创作')||filter.value==='未完成'&&!a.finished))
+const gallery=computed(()=>book.value.works)
+const works=computed(()=>gallery.value.filter(a=>filter.value==='全部'||filter.value===(a.picture?'看图学画':a.kind==='free'?'自由创作':'课堂')||filter.value==='未完成'&&!a.finished))
 function navigate(to:Page|'family'){
  if(to==='family'){modal.value='family';return}
  modal.value='';page.value=to
+ if(to==='pictures')initialPicture.value=''
  if(to==='gallery'){filter.value='全部';openChapter.value=undefined}
  if(to==='studio')studio.value=newArt(0,'自由创作')
 }
@@ -47,17 +84,34 @@ function choose(n:Lesson){
 }
 async function start(n:Lesson,entry:Session['entry']='direct'){
  if(locked.includes(n)){modal.value='missing';return}
- const s=begin(n,'tablet',entry)
+ if(entry==='next'){
+   const current=book.value.sessions.find(s=>s.lesson===n&&s.mode===mode.value&&!completed(s))
+   if(current){await resume(current.id);return}
+ }
+ if(!hasChapter(n)&&!await prepare(n,()=>start(n,entry)))return
+ const s=begin(n,mode.value,entry)
  if(await transact(b=>touch(b,s))){sid.value=s.id;navigate('lesson')}
 }
-async function resume(id:string){
+async function switchMode(value:Mode){
+ const src=book.value.sessions.find(s=>s.id===sid.value)
+ if(!src||src.result||blocking.value||src.mode===value)return
+ const old=book.value.sessions.find(s=>s.lesson===src.lesson&&s.mode===value&&!s.result&&!completed(s))
+ if(old){await resume(old.id);return}
+ const fresh=changeSurface(src,value)
+ if(await transact(b=>touch(b,fresh))){
+   remember(value)
+   sid.value=fresh.id
+ }
+}
+async function resume(id:string,tabletDraft=false){
  const src=book.value.sessions.find(x=>x.id===id)
  if(!src||completed(src)||locked.includes(src.lesson)||src.version!==packFor(src.lesson).version){modal.value='missing';return}
+ if(!hasChapter(src.lesson)&&!await prepare(src.lesson,()=>resume(id,tabletDraft)))return
  if(await transact(b=>{
   const s=b.sessions.find(x=>x.id===id)!
-  resumeTablet(s)
+  if(tabletDraft)resumeTablet(s)
   touch(b,s)
- })){sid.value=id;navigate('lesson')}
+ })){remember(tabletDraft?'tablet':src.mode);sid.value=id;navigate('lesson')}
 }
 const picture=ref<InstanceType<typeof Picture>>()
 const suggestions=['🌈 彩虹的旅行','⭐ 星星的秘密','🌸 花朵的梦','🐾 我的好朋友','🍰 甜甜的一天','🦕 恐龙的家']
@@ -66,7 +120,7 @@ const reader=useReader()
 watch([page,modal,filter],([to,m,tab],[from])=>{
  reader.silence()
  if(to==='gallery'&&tab==='故事绘本'){
-   if(openChapter.value===undefined&&gallery.value.some(a=>a.kind==='class'&&a.finished))reader.say(lines.VB01.text)
+   if(openChapter.value===undefined&&gallery.value.some(a=>!a.picture&&a.kind!=='free'&&a.finished))reader.say(lines.VB01.text)
    return
  }
  const prompt=m==='resume'?'UV14':m==='view'?'UV13':!m&&to==='gallery'&&from!==to?(from==='studio'?'G14':'UV12'):''
@@ -88,22 +142,29 @@ async function savePicture(){
  exporting.value=true;exportError.value=false
  const name=chosen.value.title.replace(/[<>:"/\\|?*]/g,'_')
  try{
-   const url=URL.createObjectURL(await picture.value.png())
+   const photo=chosen.value.photo
+   const url=photo||URL.createObjectURL(await picture.value.png())
    const link=document.createElement('a')
-   link.href=url;link.download=name+'.png'
+   link.href=url;link.download=name+(photo?'.jpg':'.png')
    document.body.appendChild(link);link.click();link.remove()
-   window.setTimeout(()=>URL.revokeObjectURL(url),60000)
+   if(!photo)window.setTimeout(()=>URL.revokeObjectURL(url),60000)
  }catch{exportError.value=true}
  finally{exporting.value=false}
 }
 async function edit(){
  let a=chosen.value!
  if(a.kind==='photo')return
+ if(a.picture&&!a.finished&&(pictureById(a.picture)||book.value.pictures?.some(p=>p.id===a.picture))){
+   remember('tablet')
+   navigate('pictures')
+   initialPicture.value=a.picture
+   return
+ }
  if(a.kind==='class'&&a.finished){
    a={...newArt(a.base,a.title+' · 新画'),ops:a.ops.slice(0,a.cursor),cursor:a.cursor,source:a.id}
  }else if(a.kind==='class'){
    const s=book.value.sessions.find(x=>x.id===a.session)!
-   if(!completed(s)){await resume(s.id);return}
+   if(!completed(s)){await resume(s.id,true);return}
    if(!await transact(b=>detach(b,a.id)))return
    a=findArt(book.value,a.id)!
  }
@@ -125,8 +186,9 @@ onUnmounted(()=>window.removeEventListener('beforeunload',unload))
  <Ocean/>
  <span class="area-tag" v-if="sandbox">独立恢复区</span>
  <template v-if="ready">
-  <Home v-if="page==='home'||page==='map'" :map="page==='map'" :book="book" :locked="locked" @page="navigate" @open="choose" @resume="resume"/>
-  <Workspace v-else-if="page==='lesson'||page==='studio'" :key="page==='lesson'?sid:studio!.id" :lib="lib" :sid="page==='lesson'?sid:undefined" :studio="page==='studio'?studio:undefined" @leave="navigate" @album="openBook" @next="(n,alt)=>start(n,alt?'alternate':'next')"/>
+  <Home v-if="page==='home'||page==='map'" :map="page==='map'" :mode="mode" :disabled="blocking" @mode="remember" :book="book" :locked="locked" @page="navigate" @open="choose" @resume="resume"/>
+  <PictureRoom v-else-if="page==='pictures'" :lib="lib" :mode="mode" :initial="initialPicture" @mode="remember" @leave="navigate"/>
+  <Workspace v-else-if="page==='lesson'||page==='studio'" :key="page==='lesson'?sid:studio!.id" :lib="lib" :sid="page==='lesson'?sid:undefined" :studio="page==='studio'?studio:undefined" @leave="navigate" @mode="switchMode" @album="openBook" @next="(n,alt)=>start(n,alt?'alternate':'next')"/>
   <template v-else>
     <header><button class="round" aria-label="回首页" @click="navigate('home')"><House/></button><div class="heading"><span>{{gallery.length}} 件</span>我的画廊</div>
      <div class="head-right"><button class="round" aria-label="新建画作" @click="navigate('studio')"><Plus/></button></div>
@@ -136,19 +198,27 @@ onUnmounted(()=>window.removeEventListener('beforeunload',unload))
     <div class="gallery" v-else-if="works.length">
       <button v-for="a in works" :key="a.id" @click="view(a)">
        <div><Picture :art="a" small/></div>
-       <strong>{{a.title}}</strong><small>{{a.finished?(a.kind==='class'?'课堂原作':a.source?'再创作':'自由创作'):'未完成'}} · {{new Date(a.updated).toLocaleDateString()}}</small>
+       <strong>{{a.title}}</strong><small>{{a.finished?(a.picture?(a.photo?'看图学画 · 纸上':'看图学画'):a.kind==='class'?'课堂原作':a.kind==='photo'?'纸上画':a.source?'再创作':'自由创作'):'未完成'}} · {{new Date(a.updated).toLocaleDateString()}}</small>
       </button>
     </div>
     <div v-else class="vacant"><h2>这里还没有画</h2><button class="action primary" @click="navigate('studio')"><Pencil/>去画一张</button></div>
   </template>
-  <Family v-if="modal==='family'" :lib="lib" :sandbox="sandbox" @close="modal=''"/>
+  <div v-if="fetching" class="shade">
+   <section role="dialog" aria-live="polite">
+    <h2>{{loadFailed?'这章还没准备好':'正在打开第 '+fetching+' 课…'}}</h2>
+    <p v-if="loadFailed">请联网重试，或先画一节已离线保存的课。你的画稿还在。</p>
+    <button v-if="loadFailed" class="primary" @click="retry?.()">重新加载</button>
+    <button @click="dismissLoad">返回</button>
+   </section>
+  </div>
+  <Family v-else-if="modal==='family'" :lib="lib" :sandbox="sandbox" @close="modal=''"/>
   <div v-else-if="modal" class="shade" @click.self="!blocking&&(modal='')">
     <section role="dialog">
      <button class="dismiss" aria-label="关闭" :disabled="blocking" @click="modal=''"><X/></button>
      <template v-if="modal==='resume'">
-       <h2>{{packFor(lesson).title}}</h2>
+       <h2>{{packFor(lesson).title}} · {{mode==='paper'?'纸上画':'平板画'}}</h2>
        <p>{{packFor(lesson).objective}}</p>
-       <button v-for="s of resumes" :key="s.id" :disabled="blocking" @click="resume(s.id)"><Play/>继续 · {{lookup(packFor(s.lesson),tabletPosition(s).scene)?.title||'查看进度'}}</button>
+       <button v-for="s of resumes" :key="s.id" :disabled="blocking" @click="resume(s.id)"><Play/>继续 · {{lookup(packFor(s.lesson),pos(s).scene)?.title||'查看进度'}}</button>
        <p>重新开始会保留之前的画和进度。</p>
        <button class="primary" :disabled="blocking" @click="start(lesson)"><Plus/>重新开始</button>
      </template>

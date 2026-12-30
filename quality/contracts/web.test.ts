@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {catalog,scenesOf} from '../../content/lessons/catalog.ts'
-import {lines} from '../../content/common/lines.ts'
+import {readdirSync} from 'node:fs'
 import {inspect} from '../../tablet/domain/course/validate.ts'
 import {advance,attempt,atScene,begin,detach,emptyBook,finish,newArt,pos,putArt,result,resumeTablet,completed,touch,uid} from '../../tablet/domain/session/model.ts'
 import {judge,visible,submit} from '../../tablet/domain/practice/evaluate.ts'
@@ -12,9 +12,12 @@ function line(x:number,y:number,x2=x,y2=y,step='1-04'):Stroke{
  return {id:uid(),kind:'draw',step,color:'#283549',width:11,segments:[[{x,y},{x:x2,y:y2}]]}
 }
 test('M02 每课分别校验，字幕版可运行，完整录音另验',()=>{
- assert.equal(catalog.flatMap(scenesOf).length,35)
- assert.equal(Object.keys(lines).length,144)
+ assert.equal(catalog.length,60)
+ assert.equal(catalog.slice(0,3).flatMap(scenesOf).length,35)
+ assert.equal(catalog.flatMap(scenesOf).length,425)
+ const audio=readdirSync(new URL('../../content/voices/',import.meta.url)).filter(n=>n.endsWith('.mp3')).map(n=>n.slice(0,-4))
  for(const p of catalog){
+  assert.equal(inspect(p,audio).voiced,true)
   const v=inspect(p)
   assert.deepEqual(v.errors,[])
   assert.equal(v.voiced,false)
@@ -66,7 +69,10 @@ test('旧进度仅在继续时切到平板，保留原位置和已画笔迹',()=
  const a=newArt(1,'小猫',s.id);a.ops.push(line(50,80));a.cursor=1;s.draft=a.id;putArt(book,a)
  s.mode='paper';s.positions.paper=atScene('1-P1','1-05')
  validateBook(book)
- assert.throws(()=>advance(s))
+ const paper=structuredClone(s)
+ advance(paper)
+ assert.equal(pos(paper).scene,'1-P2')
+ assert.equal(paper.positions.tablet?.scene,'1-06')
  resumeTablet(s)
  assert.equal(s.mode,'tablet');assert.equal(pos(s).scene,'1-06')
  assert.equal(s.positions.paper.scene,'1-P1')

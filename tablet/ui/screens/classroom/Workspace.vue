@@ -5,10 +5,10 @@ import {layerKey,voyage} from '../../../../content/lessons/voyage.ts'
 import PaintLab from '../../components/PaintLab.vue'
 import {originals} from '../../../domain/session/albums.ts'
 import VoyageStage from '../../components/VoyageStage.vue'
-import {catalog,packFor,type Lesson} from '../../../../content/lessons/catalog.ts'
+import {catalog,packFor,type Lesson,type Mode} from '../../../../content/lessons/catalog.ts'
 import {dialogue as lines,strokePrompt} from '../../../../content/common/dialogue.ts'
 import {narrationDelay,practiceProgress} from '../../../domain/practice/ready.ts'
-import {advance,attempt,current,findArt,finish,newArt,pos,putArt,result,touch,uid,type Session,type Art,type Library,type Outcome} from '../../../domain/session/model.ts'
+import {advance,collectPaper,savePaperPhoto,paperScenes,attempt,current,findArt,finish,newArt,pos,putArt,result,touch,uid,type Session,type Art,type Library,type Outcome} from '../../../domain/session/model.ts'
 import {append,type Brush,type Stroke} from '../../../domain/drawing/paper.ts'
 import {submit} from '../../../domain/practice/evaluate.ts'
 import {useLesson,sequence} from '../../../runtime/playback/lesson.ts'
@@ -16,6 +16,9 @@ import {pencil} from '../../../domain/course/pencil.ts'
 import {paths} from '../../../../content/lessons/paths.ts'
 import StoryStage from '../../components/StoryStage.vue'
 import type {useLibrary} from '../../../application/creation/library.ts'
+import ModePicker from '../../components/ModePicker.vue'
+import Photo from '../../components/Photo.vue'
+import VoyageCard from '../../components/VoyageCard.vue'
 import Board from '../../components/Board.vue'
 import BaseArt from '../../components/BaseArt.vue'
 import Trail from '../../components/Trail.vue'
@@ -23,10 +26,11 @@ import Tools from '../../components/Tools.vue'
 import Actor from '../../components/Actor.vue'
 import type {Role,Pose} from '../../../domain/course/acting.ts'
 const props=defineProps<{lib:ReturnType<typeof useLibrary>;sid?:string;studio?:Art}>()
-const emit=defineEmits<{leave:['home'|'gallery'];next:[Lesson,boolean];album:[number]}>()
+const emit=defineEmits<{leave:['home'|'gallery'];next:[Lesson,boolean];album:[number];mode:[Mode]}>()
 const {book,state,edit,transact,blocking,flush}=props.lib
 const session=computed(()=>book.value.sessions.find(s=>s.id===props.sid))
 const scene=computed(()=>session.value?current(session.value):undefined)
+const paper=computed(()=>session.value?.mode==='paper')
 const trip=computed(()=>voyage.find(t=>t.lesson===session.value?.lesson))
 const previous=computed(()=>{
  const t=trip.value
@@ -41,14 +45,14 @@ const story=computed(()=>scene.value?.layout==='story')
 const painting=computed(()=>scene.value?.color)
 const split=computed(()=>['split','reference'].includes(scene.value?.layout||''))
 const reference=computed(()=>scene.value?.layout==='reference')
-const guided=computed(()=>scene.value?.rule)
+const guided=computed(()=>paper.value?undefined:scene.value?.rule)
 const tries=computed(()=>guided.value?session.value?.attempts[guided.value]:undefined)
 const last=computed(()=>session.value&&scene.value===packFor(session.value.lesson).scenes.at(-1))
 const sub=computed(()=>scene.value?.checkpoint&&!position.value?.part)
 // A checkpoint invites a tap before its timed reveal.
 // Replaying a character or taking the optional warm-up is never mandatory.
 const continuous=computed(()=>story.value&&!sub.value)
-const allowInk=computed(()=>!story.value&&!finale.value)
+const allowInk=computed(()=>!paper.value&&!story.value&&!finale.value)
 const {progress,status,active:running,play,stop,pause,resume,muted,mute,say,silence,available,time,cue,frame}=useLesson()
 const theatre=computed(()=>story.value||finale.value)
 const demonstrating=ref(false),single=ref(-1),example=ref('')
@@ -136,22 +140,48 @@ function drawing(b:boolean){
 }
 const toolsOff=computed(()=>busy.value||blocking.value||single.value>=0||active.value||!!modal.value)
 const carry=computed(()=>book.value.skills.short&&['H2','S1'].includes(guided.value||'')&&!tries.value)
-const p3=computed(()=>scene.value?.id==='3-03')
+const p3=computed(()=>!paper.value&&scene.value?.id==='3-03')
 const caption=computed(()=>{
  const s=scene.value;if(!s)return []
- let ids=s.cues.slice()
+ let ids=(paper.value?s.paperCues:s.cues).slice()
+ if(paper.value&&ids[0]==='VB02')ids=['VB04']
  // These two old recordings ask for a button press before drawing.
- if(s.id==='2-07'||s.id==='3-04')ids=ids.filter(id=>id!=='B21'&&id!=='C10')
+ if(s.id==='2-07'||s.id==='3-04')ids=ids.filter(id=>id!=='B21'&&id!=='C10'&&id!=='C11')
  if(s.checkpoint)ids=sub.value?ids.slice(0,ids.indexOf(s.checkpoint)):ids.slice(ids.indexOf(s.checkpoint))
  if(session.value?.entry==='next'&&['2-01','3-01'].includes(s.id))ids[0]=s.id==='2-01'?'B01':'C01'
- if(s.id==='3-08')ids[0]=output.value?'C20':'C22'
- if(s.id==='1-03')ids.push('G02')
+ if(s.id==='3-08')ids[0]=output.value?'C20':paper.value?'C21':'C22'
+ if(paper.value&&story.value&&session.value){
+   const scenes=packFor(session.value.lesson).scenes
+   if(scenes[scenes.indexOf(s)+1]?.layout!=='story')ids.push('G03')
+ }else if(s.id==='1-03')ids.push('G02')
  if(p3.value&&book.value.skills.short)ids.push('CH1')
  return ids
 })
 const path=computed(()=>{
+ if(paper.value&&position.value?.part){
+   if(scene.value?.id==='1-P3')return 'smile'
+   if(scene.value?.id==='2-P1')return 'sides'
+ }
  if(example.value)return example.value
  return scene.value?.id==='3-03'?'sideLines':scene.value?.path
+})
+// Keep each previous step visible while the child follows on paper.
+const paperUnder=computed(()=>{
+ const s=session.value,step=scene.value
+ if(!s||!step||!paper.value)return []
+ const rows=paperScenes(packFor(s.lesson))
+ const under:string[]=[]
+ for(const row of rows){
+   if(row===step){
+     if(row.path&&position.value?.part)under.push(row.path)
+     break
+   }
+   if(row.layout==='story'||row.layout==='reference'||!row.path)continue
+   under.push(row.path)
+   if(row.id==='1-P3')under.push('smile')
+   if(row.id==='2-P1')under.push('sides')
+ }
+ return under
 })
 const base=computed(()=>scratch.value||scene.value?.id==='3-03'?0:session.value?.lesson||art.value?.base||0)
 const strokes=computed(()=>paths[path.value||'']||[])
@@ -167,7 +197,7 @@ const chapter=computed(()=>{
  const s=session.value
  if(!s)return ''
  const lesson=packFor(s.lesson)
- const group=lesson.scenes
+ const group=paper.value?paperScenes(lesson):lesson.scenes
  const i=group.findIndex(a=>a.id===scene.value?.id)
  return i<0?'':(i+1)+' / '+group.length
 })
@@ -218,6 +248,7 @@ const movement=computed(()=>{
 })
 const actionHint=computed(()=>{
  if(!session.value)return lines.UV1.text
+ if(paper.value&&!theatre.value)return lines.G04.text
  if(painting.value)return lines[caption.value[0]].text
  if(reference.value)return lines[caption.value.at(-1)!].text
  if(continuous.value)return shown.value?.text
@@ -295,7 +326,7 @@ function show(ids:string[],draw=false,slow=false,one?:number){
 function replay(slow=false){
  if(busy.value||modal.value)return
  example.value=''
- const draw=!!path.value&&!theatre.value&&!reference.value
+ const draw=!!path.value&&!theatre.value&&(!reference.value||paper.value)
  if(reference.value&&scene.value?.id==='2-07')show(caption.value,true,slow)
  else show(caption.value,draw,slow)
 }
@@ -319,6 +350,10 @@ watch(status,(v,old)=>{
  // Let the child consider the optional warm-up without requiring a choice.
  const delay=scene.value&&narrationDelay(scene.value,position.value?.part??0)
  if(delay!==undefined){queueNext(delay);return}
+ if(paper.value&&!theatre.value){
+   if(scene.value?.finalWork)say(lines.G04.text)
+   return
+ }
  if(scene.value?.finalWork){say(lines.UV11.text);return}
  if(painting.value)return
  if(demonstrating.value){
@@ -368,6 +403,7 @@ function reset(){
  single.value=-1;demonstrating.value=false;example.value=''
  warm.value=newArt(0,'热身')
  if(!scene.value){say(lines.UV1.text);return}
+ if(paper.value){replay();return}
  if(painting.value){
    const {swatches,mode}=painting.value
    const used=ops.value.slice(0,cursor.value).filter(o=>o.step===scene.value?.id&&o.kind!=='erase')
@@ -471,8 +507,22 @@ async function decide(action:'submit'|'skip'|'self'){
  }else{pass.value=''
  }
 }
+async function switchMode(mode:Mode){
+ if(blocking.value||busy.value||modal.value||session.value?.result)return
+ stay();stop()
+ if(await flush())emit('mode',mode)
+}
+function savePaper(photo:string){
+ return update((s,b)=>savePaperPhoto(b,s,photo))
+}
 async function proceed(action:'submit'|'skip'|'self'='submit',useWarm=false){
- if(!guard()||active.value)return
+ if(!guard()||(active.value&&!paper.value))return
+ if(paper.value&&!theatre.value){
+   stop();single.value=-1
+   if(scene.value?.finalWork)await update((s,b)=>collectPaper(b,s))
+   else await update(s=>advance(s))
+   return
+ }
  if(!session.value||scene.value?.finalWork){
    if(!art.value||!cursor.value||!board.value?.hasInk())modal.value='empty'
    else await confirm('drawing')
@@ -513,19 +563,23 @@ async function another(alt=false){
 </script>
 <template>
 <header v-show="!wide" @pointerdown.capture="!continuous&&stay()">
- <button class="round" aria-label="回首页" :disabled="busy||blocking" @click="leave('home',!!last)"><House/></button>
+ <div class="class-left">
+  <button class="round" aria-label="回首页" :disabled="busy||blocking" @click="leave('home',!!last)"><House/></button>
+  <ModePicker v-if="session&&!finale" class="compact" :mode="session.mode" :disabled="busy||blocking" @select="switchMode"/>
+ </div>
  <div class="heading"><span>{{session?'第 '+session.lesson+' 课':'画室'}}</span>{{scene?.title||'自由创作'}}<small v-if="chapter" class="chapter">{{chapter}}</small></div>
  <div class="head-right">
   <span v-if="session&&!available&&!muted" class="sub-only">仅字幕</span>
-  <span class="saved" role="status">{{state}}</span>
+  <span v-if="!paper||story" class="saved" role="status">{{state}}</span>
   <button class="round" :aria-label="muted?'打开声音':'关闭声音'" @click="toggle"><VolumeX v-if="muted"/><Volume2 v-else/></button>
+  <Photo v-if="paper&&!story" :disabled="blocking||busy" :playing="status==='playing'" :save="savePaper" @pause="stay();pause()" @resume="resume"/>
  </div>
 </header>
 <div class="workspace live" :class="{drawing:allowInk,wide,practicing:allowInk&&split&&!active&&!partial&&!holdLayout}">
  <div class="desk">
-  <div class="board-frame" :class="{split:split||slip}">
+  <div class="board-frame" :class="{split:!paper&&(split||slip)}">
    <PaintLab v-if="painting&&!wide" :task="painting" :fraction="running?time:1" :locked="toolsOff" :color="color" @pick="pickColor"/>
-   <div class="reference" v-if="split||slip" @click="!active&&!running&&message('G08')">
+   <div class="reference" v-if="!paper&&(split||slip)" @click="!active&&!running&&message('G08')">
     <svg viewBox="0 0 1000 750" class="sample">
      <BaseArt :base="scene?.id==='3-04'?0:session?.lesson||0"/>
      <Trail :under="previous" :name="path" :fraction="fraction" :playing="active||partial" still/>
@@ -534,6 +588,12 @@ async function another(alt=false){
    <div class="work" :data-scene="scene?.id">
     <VoyageStage v-if="theatre&&trip" :lesson="trip.lesson" :progress="sceneProgress" :previous="memory" :role="speaker" :time="frame?time:1" :output="output" :finished="finale" :paused="status==='paused'" @click="replay()"/>
     <StoryStage v-else-if="theatre" :id="scene!.id" :cue="frame?.id||caption.at(-1)!" :time="frame?time:1" :index="frame?roleCue:caption.length-1" :progress="progress" :output="output" :kind="session?.result?.kind" :paused="status==='paused'" @tap="tapStage" @seek="seek"/>
+    <template v-else-if="paper">
+     <VoyageCard v-if="trip&&!path" :lesson="trip.lesson"/>
+     <svg v-else viewBox="0 0 1000 750" class="paper-example" aria-label="纸上跟画示范">
+      <Trail :under="paperUnder" :name="path" :fraction="fraction" :playing="active||partial" still/>
+     </svg>
+    </template>
     <Board v-else ref="board" :brush="brush" :fill="bucket&&!guided&&!scratch" @tip="toolTip" :ops="ops" :cursor="cursor" :size="size" :color="color" :erase="erase" :guide="false" :demo="false" :progress="0" :help="false" show-ink :locked="!allowInk||!!modal||blocking" @input="beginInk" @busy="drawing" @commit="commit" @scaled="scale=$event">
      <template #base><BaseArt :base="base"/></template>
      <template #guide>
@@ -545,13 +605,13 @@ async function another(alt=false){
       <svg v-if="scene?.id==='3-04'&&frame?.id==='C12'&&running" viewBox="0 0 1000 750"><circle :cx="time<.5?503:728" :cy="time<.5?508:194" r="89" stroke="#ffba54" stroke-width="8" stroke-dasharray="13 12" fill="#ffeb82" fill-opacity=".32"/></svg>
      </template>
     </Board>
-    <b v-if="!wide&&!theatre&&(scratch||slip||split&&active)">{{scratch?'热身纸':'直接画'}}</b>
+    <b v-if="!paper&&!wide&&!theatre&&(scratch||slip||split&&active)">{{scratch?'热身纸':'直接画'}}</b>
     <span v-if="wide&&feedback" class="ink-notice" role="status">{{feedback}}</span>
     <button v-if="wide&&pending" class="mini wide-step hold-step" @click="stay"><Pause/>再画一会</button>
     <button v-else-if="wide&&(scene?.finalWork||!session)" class="mini wide-step primary" :disabled="toolsOff" @click="proceed()"><Check/>画好了</button>
     <button v-if="scale>1&&!theatre" class="mini fit" aria-label="恢复整页" :disabled="busy" @click="board?.reset()"><Scan/>{{Math.round(scale*100)}}%</button>
    </div>
-   <div v-if="drawNow&&tip" class="stroke-cue" :class="{left:split||slip}">
+   <div v-if="drawNow&&tip" class="stroke-cue" :class="{left:!paper&&(split||slip)}">
     <span v-if="strokes.length>1">{{tip.index+1}} / {{strokes.length}}</span>{{visibleTip}}
    </div>
   </div>
@@ -562,7 +622,7 @@ async function another(alt=false){
   <Tools v-else-if="allowInk" v-model:brush="brush" v-model:size="size" v-model:fill="bucket" :can-fill="!guided&&!scratch&&!reference" @tip="toolTip" @interact="stay" v-model:erase="erase" v-model:color="color" :cursor="cursor" :total="ops.length" :locked="toolsOff" @move="move">
     <button class="expand-sheet" :aria-label="wide?'收起画纸':'放大画纸'" :aria-pressed="wide" :disabled="toolsOff" @click="wide=!wide"><Shrink v-if="wide"/><Expand v-else/><span>{{wide?'返回':'放大'}}</span></button>
   </Tools>
-  <div class="directions" v-else>{{shown?.text}}</div>
+  <div class="directions" v-else>{{running?shown?.text:'在纸上画，画好后点黄色的对勾'}}</div>
  </div>
  <aside v-if="session">
   <button class="teacher cast" :aria-label="'和'+host+'打招呼'" @click="respond">
@@ -581,7 +641,18 @@ async function another(alt=false){
     <button class="action" :disabled="blocking" @click="replay()"><RotateCw/>再看一遍</button>
     <button v-if="rolling" class="action" aria-label="跳过这一段" :disabled="blocking" @click="proceed()"><ArrowRight/></button>
   </div>
-  <template v-if="single>=0">
+  <template v-if="paper&&!theatre">
+    <button v-if="running" class="action" @click="status==='paused'?resume():pause()"><Pause v-if="status==='playing'"/><Play v-else/>{{status==='playing'?'暂停':'继续'}}</button>
+    <button class="action" :disabled="blocking" @click="replay(true)"><RotateCw/>慢慢看</button>
+    <div v-if="single>=0" class="strip-controls">
+     <button class="action" aria-label="上一笔" :disabled="!single" @click="study(single-1)">‹</button>
+     <button class="action" @click="study(single)">第 {{single+1}} 笔</button>
+     <button class="action" aria-label="下一笔" :disabled="single+1>=strokes.length" @click="study(single+1)">›</button>
+    </div>
+    <button v-else-if="manualAllowed" class="action" @click="study(0)"><Pencil/>一笔一笔看</button>
+    <button class="action primary" :disabled="blocking" @click="proceed()"><Check/>画好了</button>
+  </template>
+  <template v-else-if="single>=0">
     <div class="strip-controls">
      <button class="action" aria-label="上一笔" :disabled="single===0" @click="study(single-1)">‹</button>
      <button class="action" @click="study(single)"><RotateCw/>第 {{single+1}} 笔</button>
@@ -632,6 +703,9 @@ async function another(alt=false){
 </div>
 </template>
 <style scoped>
+.class-left{display:flex;gap:1vw;align-items:center}
+.paper-example{display:block;width:100%;height:100%;max-width:100%}
+@media(max-width:700px){.heading .chapter,.head-right .sub-only{display:none}.heading{min-width:0;overflow:hidden;white-space:nowrap;font-size:clamp(12px,2.8vw,17px);padding:.35em}.heading span{flex:none}}
 .live .hold-step{position:relative;overflow:hidden;color:#11695d;background:#e4fff0}
 .live .wide-step{position:absolute;top:auto;right:10px;bottom:10px;z-index:2;min-height:44px;padding:0 16px;border-radius:24px}
 .hold-step::after{content:"";position:absolute;inset:auto 0 0;height:5px;background:#28b698;transform-origin:left;animation:passing v-bind('stepDuration') linear forwards}

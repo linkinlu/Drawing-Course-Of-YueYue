@@ -38,7 +38,7 @@ const wingAngle=computed(()=>Math.round(54*(Math.sin(clock.value*8*Math.PI)**2))
 // Only the scene transforms depend on the audio clock. Never change Art.
 watchPostEffect(()=>{
  const parts=puppet.value?.querySelectorAll('canvas')
- if(p.art.base<4||!parts?.length)return
+ if(p.art.photo||p.art.base<4||!parts?.length)return
  const paper=document.createElement('canvas')
  paper.width=1200;paper.height=900
  drawInk(paper,p.art.ops,p.art.cursor)
@@ -64,7 +64,7 @@ const flecks=computed(()=>{
 })
 </script>
 <template>
- <Picture v-if="art.base<4" :art="art"/>
+ <Picture v-if="art.photo||art.base<4" :art="art"/>
  <div v-else class="scene-ink" :aria-label="art.title">
   <VoyageCard :lesson="art.base" :time="clock" backdrop/>
   <div class="puppet" ref="puppet" :style="flight">

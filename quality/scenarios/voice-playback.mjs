@@ -33,7 +33,7 @@ export async function verifyVoices(browser,url){
  for(const [name,id] of [['米粒','UI02'],['糖糖','UI03'],['朵朵老师','UI01']]){
    await click(name);await hear(id)
  }
- await click('开始第一课');await hear('A01',.45)
+ await click('开始第 1 课');await hear('A01',.45)
  await click('暂停故事')
  const mark=await page.evaluate(()=>lastClip.currentTime)
  assert.ok(await page.evaluate(()=>lastClip.paused))
@@ -41,7 +41,8 @@ export async function verifyVoices(browser,url){
  await hear('A02')
  await click('关闭声音')
  assert.ok(await page.evaluate(()=>lastClip.paused))
- await click('打开声音');await hear('A02')
+ await click('打开声音');await hear('A01')
+ await hear('A02')
  for(const [index,intro] of [[1,'B02'],[2,'C02']]){
    await click('回首页')
    await click('全部课程')
@@ -50,7 +51,7 @@ export async function verifyVoices(browser,url){
    if(index===1){
      await click('听听糖糖的心愿');await hear('B03')
    }else{
-     await click('下一步');await hear('C04')
+     await click('跳过这一段');await hear('C04')
      await click('听米粒猜恐龙');await hear('C05')
    }
  }

@@ -41,7 +41,7 @@ const done:Progress={ready:true,guide:-1}
 
 // Use only the visible ink from this step. Distance, unlike the number of
 // pointer events, is independent of the refresh rate of a finger or stylus.
-export function practiceProgress(scene:Scene,ops:Stroke[],paths:Path[]):Progress{
+export function practiceProgress(scene:Pick<Scene,'id'|'layout'|'rule'|'color'|'finalWork'>,ops:Stroke[],paths:Path[]):Progress{
  if(scene.color)return colorProgress(scene.color,ops,scene.id)
  if(scene.finalWork||!paths.length||['story','reference','finale'].includes(scene.layout))return wait
  const ink=visible(ops,scene.id)

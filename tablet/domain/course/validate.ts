@@ -4,7 +4,7 @@ import {paths} from '../../../content/lessons/paths.ts'
 
 export function inspect(p:Pack, audio:string[]=[],tracks=paths){
  const errors:string[]=[],missingAudio:string[]=[],ids=new Set<string>()
- const body=p.warm?[...p.scenes,p.warm]:p.scenes
+ const body=[...p.scenes,...p.prep,...(p.warm?[p.warm]:[])]
  for(const s of body){
    const key=p.lessonId+'/'+s.id
    if(ids.has(s.id)||!s.id.startsWith(p.lesson+'-'))errors.push(key+' 镜号重复或不匹配')
@@ -18,7 +18,7 @@ export function inspect(p:Pack, audio:string[]=[],tracks=paths){
      if(!trail?.length||trail.some(row=>row.length<2||row.some(([x,y])=>!(x>=0&&x<=1000&&y>=0&&y<=750))))errors.push(key+' 缺失或无效轨迹 '+s.path)
    }
    if(!s.cues.length||s.checkpoint&&!s.cues.includes(s.checkpoint))errors.push(key+' 等待点或台词无效')
-   for(const id of new Set([...s.cues,...s.help?[s.help]:[]])){
+   for(const id of new Set([...s.cues,...s.paperCues,...s.help?[s.help]:[]])){
      if(!lines[id]?.text)errors.push(key+' 缺字幕 '+id)
      if(!audio.includes(id))missingAudio.push(key+' 缺录音 '+id)
    }

@@ -4,7 +4,7 @@ import {lines} from '../../../content/common/lines.ts'
 import {lengthOf,clamp} from '../../domain/course/pencil.ts'
 import {useReader} from './reader.ts'
 
-type Frame={id:string;from:number;to:number;ms:number}
+type Frame={id:string;from:number;to:number;ms:number;silent?:boolean}
 const timing:Record<string,number>={
  A01:7400,A02:5400,A03:4000,A04:4300,A05:4600,A06:5000,A07:4400,
  B01:6200,B02:7600,B03:5600,B04:4800,B05:5000,B06:6000,B07:4900,B08:4600,
@@ -71,7 +71,8 @@ export function useLesson(){
    if(beat<taps.length&&time.value>=taps[beat]){beat++;sound()}
    if(time.value===1&&!voice.reading.value){
      if(index.value+1>=frames.value.length){status.value='idle';return}
-     index.value++;span=0;time.value=0;beat=0;voice.say(cue.value.text,slow.value)
+     index.value++;span=0;time.value=0;beat=0
+     if(!frame.value.silent)voice.say(cue.value.text,slow.value)
    }
    raf=requestAnimationFrame(tick)
  }
@@ -86,7 +87,7 @@ export function useLesson(){
    if(!frame.value||status.value==='playing')return
    if(document.hidden){status.value='paused';return}
    status.value='playing';since=performance.now()
-   if(!spoken)voice.say(manual||cue.value.text,slow.value,offset)
+   if(!spoken&&!frame.value.silent)voice.say(manual||cue.value.text,slow.value,offset)
    offset=0;spoken=false
    raf=requestAnimationFrame(tick)
  }

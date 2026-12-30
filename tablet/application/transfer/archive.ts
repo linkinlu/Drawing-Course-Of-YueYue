@@ -1,6 +1,7 @@
 import {catalog,lookup,packFor} from '../../../content/lessons/catalog.ts'
 import {inside,brushes} from '../../domain/drawing/paper.ts'
 import {uid,type Library} from '../../domain/session/model.ts'
+import {validatePictures} from '../../domain/practice/imported.ts'
 
 // Corruption detection for an offline family file, including on HTTP without SubtleCrypto.
 export function checksum(text:string){
@@ -11,12 +12,21 @@ export function checksum(text:string){
  }
  return ((c^0xffffffff)>>>0).toString(16).padStart(8,'0')
 }
-export const empty=(b:Library)=>!b.works.length&&!b.sessions.length&&!b.imported
+export const empty=(b:Library)=>!b.works.length&&!b.sessions.length&&!b.pictures?.length&&!Object.keys(b.sketches||{}).length&&!b.imported
 export function validateBook(b:Library){
  function check(ok:unknown,msg='备份记录不完整'){if(!ok)throw Error(msg)}
  const key=(id:string)=>typeof id==='string'&&/^[0-9a-f]{32}$/.test(id)
  const n=(x:number)=>Number.isSafeInteger(x)&&x>=0
  check(b.format===1&&Array.isArray(b.sessions)&&Array.isArray(b.works)&&n(b.seq)&&b.skills&&typeof b.skills==='object','数据格式不兼容')
+ const guideId=(k:string)=>/^[a-z][a-z0-9-]{0,63}$/.test(k)
+ if(b.pictures!==undefined)validatePictures(b.pictures)
+ if(b.sketches!==undefined){
+   check(b.sketches&&typeof b.sketches==='object'&&!Array.isArray(b.sketches))
+   for(const [key,item] of Object.entries(b.sketches)){
+     const [surface,id,...rest]=key.split('/')
+     check(!rest.length&&['tablet','paper'].includes(surface)&&!!id&&guideId(id)&&item&&n(item.step)&&typeof item.done==='boolean','看图学画进度损坏')
+   }
+ }
  const works=new Map(b.works.map(a=>[a.id,a])),sessions=new Map(b.sessions.map(s=>[s.id,s]))
  check(works.size===b.works.length&&sessions.size===b.sessions.length,'存在重复编号')
  for(const s of b.sessions){
@@ -50,9 +60,12 @@ export function validateBook(b:Library){
  for(const a of b.works){
   check(key(a.id)&&n(a.rev)&&a.rev>0&&n(a.created)&&n(a.updated)&&typeof a.title==='string'&&typeof a.finished==='boolean'&&
    ['free','class','photo'].includes(a.kind)&&(a.base===0||catalog.some(p=>p.lesson===a.base))&&Array.isArray(a.ops)&&n(a.cursor)&&a.cursor<=a.ops.length)
-  if(a.kind!=='free'){
+  if(a.picture!==undefined){
+   check(typeof a.picture==='string'&&guideId(a.picture)&&!a.session&&!a.source&&a.base===0&&a.kind!=='class','看图学画作品信息错误')
+  }else if(a.kind!=='free'){
    const s=sessions.get(a.session!)
-   check(s&&s.lesson===a.base&&(a.finished?s.result?.art===a.id:s.draft===a.id),'作品归属错误')
+   // Paper sessions can have multiple snapshots, including before completion.
+   check(s&&s.lesson===a.base&&(a.kind==='photo'?s.mode==='paper':a.finished?s.result?.art===a.id:s.draft===a.id),'作品归属错误')
   }else check(!a.session)
   if(a.source){
    const src=works.get(a.source)

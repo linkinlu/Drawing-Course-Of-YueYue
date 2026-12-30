@@ -4,20 +4,22 @@ let welcomed=false
 <script setup lang="ts">
 import {useReader} from '../../../runtime/playback/reader.ts'
 import {ref,computed,onMounted,onUnmounted,watch} from 'vue'
-import {Volume2,VolumeX,Settings,Play,Map,Palette,Images,House,ChevronLeft,ChevronRight,Check,Star} from 'lucide-vue-next'
-import art from '../../../../界面效果图/03-沉浸式绘本首页.png'
-import {catalog,packFor,type Lesson} from '../../../../content/lessons/catalog.ts'
+import {Volume2,VolumeX,Settings,Play,Map,Palette,ImagePlus,Images,House,ChevronLeft,ChevronRight,Check,Star} from 'lucide-vue-next'
+import art from '../../../../content/art/home.webp'
+import {catalog,packFor,type Mode,type Lesson} from '../../../../content/lessons/catalog.ts'
 import {dialogue as lines} from '../../../../content/common/dialogue.ts'
 import {completed,type Library} from '../../../domain/session/model.ts'
 import {chapters,stamps} from '../../../../content/lessons/voyage.ts'
 import VoyageCard from '../../components/VoyageCard.vue'
+import ModePicker from '../../components/ModePicker.vue'
 import Picture from '../../components/Picture.vue'
-const props=defineProps<{book:Library;map:boolean;locked:number[]}>()
-const emit=defineEmits<{open:[Lesson];page:['studio'|'gallery'|'map'|'home'|'family'];resume:[string]}>()
+const props=defineProps<{book:Library;mode:Mode;disabled:boolean;map:boolean;locked:number[]}>()
+const emit=defineEmits<{open:[Lesson];mode:[Mode];page:['pictures'|'studio'|'gallery'|'map'|'home'|'family'];resume:[string]}>()
 const done=(n:number)=>props.book.sessions.some(s=>s.lesson===n&&completed(s))
-const recent=computed(()=>props.book.sessions.find(s=>!completed(s)&&!props.locked.includes(s.lesson)))
+const recent=computed(()=>props.book.sessions.find(s=>s.mode===props.mode&&!completed(s)&&!props.locked.includes(s.lesson)))
+const other=computed(()=>props.book.sessions.find(s=>s.mode!==props.mode&&!completed(s)&&!done(s.lesson)&&!props.locked.includes(s.lesson)))
 const next=computed(()=>catalog.find(p=>!done(p.lesson)&&!props.locked.includes(p.lesson)))
-const focus=computed(()=>recent.value?packFor(recent.value.lesson):next.value)
+const focus=computed(()=>recent.value?packFor(recent.value.lesson):other.value?packFor(other.value.lesson):next.value)
 const chapter=ref(Math.floor(((focus.value?.lesson||1)-1)/3))
 const phases=['海底到恐龙谷','彩虹与星空','动物观察','生活写生','独立创作']
 const group=computed(()=>Math.floor(chapter.value/4))
@@ -63,6 +65,7 @@ function greet(id:string){
 </script>
 <template>
  <div v-if="!map" class="storybook">
+  <ModePicker class="choose-mode" :mode="mode" :disabled="disabled" @select="emit('mode',$event)"/>
   <button class="round settings" aria-label="家长工具" @click="clearNotice();reader.silence();emit('page','family')"><Settings/></button>
   <button class="home-sound" :class="{round:available&&!muted}" :aria-label="muted?'打开声音':available?'关闭声音':'点我听声音'" @click="sound">
    <VolumeX v-if="muted"/><Volume2 v-else/><span v-if="!available||muted">{{muted?'打开声音':'点我听声音'}}</span>
@@ -81,10 +84,10 @@ function greet(id:string){
    </div>
   </div>
   <div v-if="say" class="notice" @click="say=''">{{say}}</div>
-  <nav><button @click="emit('page','map')"><Map/>全部课程</button><button @click="emit('page','studio')"><Palette/>自由画室</button><button @click="emit('page','gallery')"><Images/>我的画廊</button></nav>
+  <nav><button @click="emit('page','map')"><Map/>全部课程</button><button @click="emit('page','pictures')"><ImagePlus/>看图学画</button><button @click="emit('page','studio')"><Palette/>自由画室</button><button @click="emit('page','gallery')"><Images/>我的画廊</button></nav>
  </div>
  <template v-else>
-  <header><button class="round" aria-label="回首页" @click="emit('page','home')"><House/></button><div class="heading"><span>故事地图</span>{{phases[group]}} · {{group+1}} / {{phases.length}}</div></header>
+  <header><button class="round" aria-label="回首页" @click="emit('page','home')"><House/></button><div class="heading"><span>故事地图</span>{{phases[group]}} · {{group+1}} / {{phases.length}}</div><ModePicker class="compact map-mode" :mode="mode" :disabled="disabled" @select="emit('mode',$event)"/></header>
   <div class="chapters">
    <button class="turn" aria-label="上一组故事" :disabled="!group" @click="chapter=group*4-1"><ChevronLeft/></button>
    <button v-for="{title,i} in section" :key="title" :aria-pressed="chapter===i" @click="chapter=i">
@@ -101,6 +104,10 @@ function greet(id:string){
  </template>
 </template>
 <style scoped>
+.choose-mode{position:absolute;z-index:3;top:2vh;left:50%;transform:translateX(-50%)}
+.map-mode{justify-self:end}
+@media(max-aspect-ratio:1/1){.storybook .invite{top:calc(6vh + 26px);height:37%}.heading span{display:none}}
+@media(max-height:530px) and (orientation:landscape){.storybook .invite{top:15%;height:82%;gap:1.6vh}}
 .storybook{position:relative;flex:1;margin:max(-28px,min(-10px,-2.5vh)) -3vw max(-42px,min(-14px,-3.5vh));display:flex;flex-direction:column;isolation:isolate}
 .home-sound{position:absolute;left:2.5vw;top:2.5vh;z-index:2}
 .home-sound:not(.round){background:#fff9df;color:#154562;min-height:44px;border-radius:24px;padding:0 14px;box-shadow:0 3px #196b7950;font-size:clamp(14px,1.6vw,20px)}
@@ -117,7 +124,7 @@ h1{font-size:1.98em;letter-spacing:.01em;line-height:1.12;margin:0;text-shadow:0
 .invite button{font-size:1.07em;margin-top:1.2vh;letter-spacing:.08em;border-radius:3em;padding:.54em 1.28em;box-shadow:0 6px 0 #da8b1e,0 13px 20px #10445439!important}
 nav{display:flex;justify-content:center;background:#fff3db;gap:1.8vw;position:relative;padding:4.5vh 3.5vw 5vh;border-radius:48% 46% 0 0/10% 10% 0 0;box-shadow:0 -6px #ffffff88}
 nav button{flex:1;min-height:15vh;font-size:2.45vw;font-weight:900;gap:1vw;border:4px solid #fff7e6;border-radius:2.7vw;background:#c7f3d4;box-shadow:0 5px 0 #c5ad8990, inset 0 -5px #ffffff47}
-nav button:nth-child(2){background:#ffd5b9}nav button:last-child{background:#e1d4f8}
+nav button:nth-child(2){background:#ffd5b9}nav button:nth-child(3){background:#c6e8ff}nav button:nth-child(3) svg{color:#3376a4;fill:#f7f4df}nav button:last-child{background:#e1d4f8}
 nav svg{width:2.25em;height:2.25em;stroke-width:1.7;fill:#fff8cb;transform:rotate(-9deg);color:#1c8986}
 nav button:nth-child(2) svg{color:#b75a2a;fill:#ffed92}nav button:last-child svg{color:#7362b5;fill:#fff7d8}
 .chapters{display:flex;justify-content:center;gap:1vw;margin-top:1.8vh}
@@ -138,7 +145,7 @@ nav button:nth-child(2) svg{color:#b75a2a;fill:#ffed92}nav button:last-child svg
  .friends img{width:181%;height:147%}
  .invite{width:100%;top:0;right:0;height:47%;gap:1.3vh;font-size:min(4.6vw,3.5vh)}
  .invite small{display:none}
- nav{padding:3vh 2vw}nav button{min-height:11vh;flex-direction:column;font-size:3.6vw;border-radius:4vw;border-width:2px}
+ nav{padding:3vh 2vw}nav button{min-height:11vh;flex-direction:column;font-size:3.4vw;border-radius:4vw;border-width:2px}
  .journey{flex-direction:column;justify-content:flex-start;gap:2vh}
  .journey button{flex-direction:row;width:94%;aspect-ratio:3/1;min-height:18vh;border-radius:24px;padding:2vw;position:relative;gap:0}
  .journey button:nth-child(2){margin:0}.journey .picture{flex:none;width:40%}.journey small{position:absolute;top:15%;left:43%}.journey strong{margin-top:8%}

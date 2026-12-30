@@ -1,0 +1,6 @@
+**
+!dist-web/
+!dist-web/**
+!delivery/
+!delivery/web/
+!delivery/web/nginx.conf

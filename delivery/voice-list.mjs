@@ -36,7 +36,7 @@ if(process.argv.includes('--check')){
  if(missing.length)throw Error('缺少内置配音 '+missing.join(', '))
 }
 const rows=[['编号','角色','课程','原文（只读本列）','表演提示（不朗读）','音色提示（不朗读）','建议文件名','已提供']]
-const lessons={A:'小猫出发啦',B:'带上小蛋糕',C:'海底来了谁？',D:'泡泡向导鱼',E:'跳舞的小水母',F:'贝壳里的信',H:'公主的皇冠',I:'舞会城堡',J:'神秘的恐龙蛋',K:'恐龙笑一笑',L:'星夜恐龙谷',U:'首页',G:'通用'}
+const lessons={P:'看图学画',A:'小猫出发啦',B:'带上小蛋糕',C:'海底来了谁？',D:'泡泡向导鱼',E:'跳舞的小水母',F:'贝壳里的信',H:'公主的皇冠',I:'舞会城堡',J:'神秘的恐龙蛋',K:'恐龙笑一笑',L:'星夜恐龙谷',U:'首页',G:'通用'}
 for(const [id,{speaker,text}] of Object.entries(lines)){
  const direction=acting[id]||(/^[ABC]H/.test(id)?'像坐在身旁轻声提醒，不批评。':/^[ABC]P/.test(id)?'慢慢讲，给纸上跟画留时间。':'自然说话，不念编号和角色名。')
  rows.push([id,speaker,id.startsWith('W')?workshops[Number(id.slice(1,3))-25][0]:id.startsWith('END')?studios[Number(id.slice(3))-1][0]:id.startsWith('VB')?'故事画册':id.startsWith('V')?adventures[Number(id.slice(1,3))-13][0]:id.startsWith('UV')?'画室与导航':id.startsWith('SC')?'彩虹冰淇淋':lessons[id[0]],text,direction,note[speaker],id+'.mp3',present.get(id)||''])
