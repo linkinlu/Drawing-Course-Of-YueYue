@@ -20,7 +20,7 @@
     "package:docker": "npm run build && node delivery/docker/package.mjs",
     "test:docker": "node quality/scenarios/docker.mjs",
     "test:layout": "node quality/scenarios/web-layout.mjs",
-    "test:m01": "node quality/scenarios/offline.mjs",
+    "test:m01": "vite build --mode m01 --outDir quality/.tmp/m01 && node quality/scenarios/offline.mjs",
     "test:voices": "node quality/scenarios/voice-playback.mjs",
     "test:board": "node quality/scenarios/board-size.mjs"
   },

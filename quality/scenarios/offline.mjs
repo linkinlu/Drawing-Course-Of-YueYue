@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {launch,entry as base} from './browser.mjs'
+import {launch,m01Entry as base} from './browser.mjs'
 import {readFile} from 'node:fs/promises'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
@@ -115,7 +115,7 @@ try{
  await click('暂停');await wait('已暂停');await click('继续')
  await button('看示范').waitFor({timeout:6000})
  console.log('PASS 本地 WAV 文件时钟、暂停续播和自动交回画布')
- server=spawn(process.execPath,['delivery/serve.mjs'],{env:{...process.env,PORT:'0'},windowsHide:true})
+ server=spawn(process.execPath,['delivery/serve.mjs','--test-m01'],{env:{...process.env,PORT:'0'},windowsHide:true})
  const [line]=await once(server.stdout,'data')
  const url=line.toString().match(/http:\/\/[^\s]+/)[0]
  const tab=await browser.newPage()

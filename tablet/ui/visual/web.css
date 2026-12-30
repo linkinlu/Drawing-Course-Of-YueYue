@@ -1,5 +1,4 @@
 .web{font-size:clamp(14px,1.45vw,22px)}
-.web .area-tag{position:fixed;bottom:0;right:0;font-size:13px;z-index:6;background:#123c52;color:white;padding:3px 12px;border-radius:10px 0 0}
 .live{width:min(93vw,158vh)}
 .live aside{width:clamp(164px,calc(21 * var(--u)),340px);gap:clamp(8px,1.7vh,20px)}
 .live .bubble{padding:.7em .5em;font-size:clamp(15px,calc(1.48 * var(--u)),24px);line-height:1.5;margin:.7vh 0}

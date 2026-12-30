@@ -2,7 +2,8 @@
 import { createServer } from 'node:http'
 import { networkInterfaces } from 'node:os'
 import { readFileSync } from 'node:fs'
-const html=readFileSync(new URL('../dist/index.html',import.meta.url))
+const testOnly=process.argv.includes('--test-m01')&&!process.argv.includes('--lan')
+const html=readFileSync(new URL(testOnly?'../quality/.tmp/m01/index.html':'../dist/index.html',import.meta.url))
 const port=Number(process.env.PORT||4173)
 const lan=process.argv.includes('--lan')
 const privateIP=ip=>/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip)

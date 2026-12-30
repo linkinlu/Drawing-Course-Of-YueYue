@@ -94,10 +94,20 @@ def install(records):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--apply',action='store_true')
+    parser.add_argument('--extras',action='store_true',help='Only process home, studio and picture cues')
     args = parser.parse_args()
-    rows = json.loads((DIR/'index.json').read_text(encoding='utf8'))
-    selection = json.loads((DIR/'selected.json').read_text(encoding='utf8'))
-    approved = cut_preview()
+    prefix = 'extras-' if args.extras else ''
+    manifest = 'extras.json' if args.extras else 'index.json'
+    rows = json.loads((DIR/manifest).read_text(encoding='utf8'))
+    selection = json.loads((DIR/(prefix+'selected.json')).read_text(encoding='utf8'))
+    approved = {} if args.extras else cut_preview()
+    if args.extras:
+        expected = {f.stem for f in DEST.glob('*.mp3') if f.stem.startswith(('UI','UV','PIC'))}
+        if {r['id'] for r in rows} != expected or len(rows) != len(expected) or len(rows) != 103:
+            raise ValueError('Unexpected extras list')
+        actors = {'朵朵':'serena','米粒':'vivian','糖糖':'sohee'}
+        if any(r['speaker'] != actors[r['role']] for r in rows):
+            raise ValueError('Speaker mismatch')
     if set(selection) & set(approved) or set(selection)|set(approved) != {x['id'] for x in rows}:
         raise ValueError('Incomplete or overlapping takes')
     stage = DIR / 'staged'
@@ -131,7 +141,7 @@ def main():
         if np.std(check)<.006 or np.max(abs(check))>1 or len(check)/SR/.83>=max(14,len(row['text'])*.8+4):
             raise ValueError('Check level or player timeout: '+key)
         records[key] = dict(source=source,seconds=round(len(audio)/SR,3),sha256=sha(mp3))
-    (DIR/'report.json').write_text(json.dumps(records,indent=2),encoding='utf8')
+    (DIR/(prefix+'report.json')).write_text(json.dumps(records,indent=2),encoding='utf8')
     print('Verified',len(records),'MP3s,',round(sum(x['seconds'] for x in records.values()),1),'s')
     if args.apply:
         install(records)

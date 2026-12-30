@@ -17,15 +17,14 @@ import Workspace from '../screens/classroom/Workspace.vue'
 import Family from '../screens/family/Family.vue'
 import AlbumShelf from '../components/AlbumShelf.vue'
 import Picture from '../components/Picture.vue'
-const sandbox=location.hash==='#restore'
-const modeKey=sandbox?'mili.restore.mode':'mili.mode'
+const modeKey='mili.mode'
 const mode=ref<Mode>('tablet')
 try{if(localStorage.getItem(modeKey)==='paper')mode.value='paper'}catch{/* private session */}
 function remember(value:Mode){
  mode.value=value
  try{localStorage.setItem(modeKey,value)}catch{/* still remembered until reload */}
 }
-const lib=useLibrary(libraryPort(sandbox?'check':'family'))
+const lib=useLibrary(libraryPort('family'))
 const {book,ready,load,transact,error,dirty,flush,blocking}=lib
 const locked=chapterURLs.length?[]:catalog.filter(p=>!inspect(p).playable).map(p=>p.lesson)
 const fetching=ref<Lesson>(),loadFailed=ref(false)
@@ -184,7 +183,6 @@ onUnmounted(()=>window.removeEventListener('beforeunload',unload))
 <template>
 <main class="web" :aria-busy="blocking">
  <Ocean/>
- <span class="area-tag" v-if="sandbox">独立恢复区</span>
  <template v-if="ready">
   <Home v-if="page==='home'||page==='map'" :map="page==='map'" :mode="mode" :disabled="blocking" @mode="remember" :book="book" :locked="locked" @page="navigate" @open="choose" @resume="resume"/>
   <PictureRoom v-else-if="page==='pictures'" :lib="lib" :mode="mode" :initial="initialPicture" @mode="remember" @leave="navigate"/>
@@ -211,7 +209,7 @@ onUnmounted(()=>window.removeEventListener('beforeunload',unload))
     <button @click="dismissLoad">返回</button>
    </section>
   </div>
-  <Family v-else-if="modal==='family'" :lib="lib" :sandbox="sandbox" @close="modal=''"/>
+  <Family v-else-if="modal==='family'||modal==='transfer'" :lib="lib" :transfer="modal==='transfer'" @close="modal=''"/>
   <div v-else-if="modal" class="shade" @click.self="!blocking&&(modal='')">
     <section role="dialog">
      <button class="dismiss" aria-label="关闭" :disabled="blocking" @click="modal=''"><X/></button>
@@ -247,7 +245,7 @@ onUnmounted(()=>window.removeEventListener('beforeunload',unload))
     </section>
   </div>
  </template>
- <div class="notice" role="alert" v-if="error">{{error}} <button v-if="!ready||dirty()" @click="ready?flush():load()"><RefreshCw/>重试</button><button v-if="ready&&modal!=='family'" @click="modal='family';error=''">导出</button><button v-if="ready" @click="error=''">知道了</button></div>
+ <div class="notice" role="alert" v-if="error">{{error}} <button v-if="!ready||dirty()" @click="ready?flush():load()"><RefreshCw/>重试</button><button v-if="ready&&modal!=='family'&&modal!=='transfer'" @click="modal='transfer';error=''">保存备份</button><button v-if="ready" @click="error=''">知道了</button></div>
 </main>
 </template>
 <style scoped>

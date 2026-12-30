@@ -1,4 +1,4 @@
-import {launch,entry} from './browser.mjs'
+import {launch,m01Entry as entry} from './browser.mjs'
 const browser=await launch()
 try{
  const page=await browser.newPage({offline:true})

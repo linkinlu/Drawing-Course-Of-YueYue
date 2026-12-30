@@ -49,7 +49,7 @@ try{
    await skip()
  }
  const snap=()=>page.evaluate(async()=>{
-  const name=location.hash==='#restore'?'check':'family'
+  const name='family'
   return await new Promise(resolve=>{
    const q=indexedDB.open('mili-web-'+name)
    q.onsuccess=()=>{
@@ -100,12 +100,18 @@ try{
  await draw(25,25,333,333);await click('撤销');await draw(77,77,420,400)
  assert.ok(await btn('恢复').isDisabled());await click('回首页')
  await click('家长工具')
- const getting=page.waitForEvent('download');await click('导出全部备份')
+ await click('换设备')
+ const getting=page.waitForEvent('download');await click('保存备份')
  const contents=await readFile(await (await getting).path())
  const upload=()=>page.locator('input[accept*="json"]').setInputFiles({name:'book.json',mimeType:'application/json',buffer:contents})
- await upload();await page.getByText(/当前画室已有数据/).waitFor()
- await page.goto(url+'#restore');await page.reload()
- await click('家长工具');await upload();await click('确认恢复')
+ assert.equal(await btn('从备份恢复').count(),0)
+ await upload();await page.getByText(/这里已有作品/).waitFor()
+ page=await browser.newPage({viewport:{width:1280,height:800}})
+ page.setDefaultTimeout(9000)
+ page.on('pageerror',e=>errors.push(e.message))
+ await page.goto(url)
+ await click('家长工具');await click('换设备');await see('从备份恢复')
+ await upload();await click('确认恢复')
  await page.getByText(/恢复完成/).waitFor()
  const restored=await snap()
  assert.equal(restored.works.length,5)

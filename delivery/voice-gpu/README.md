@@ -4,11 +4,17 @@
 
 网页只读取 `content/voices` 中的 MP3。已有 60 节课的全部成品，运行网页不需要 GPU、Python 或模型。以下流程仅用于重制录音。
 
-1. 在项目根目录运行 `node delivery/voice-gpu/course.mjs`。从网页实际对白生成 `quality/.tmp/a100/index.json` 和 `course.json`。前者是 598 条课程及共用提示，后者排除了第一课已确认的 23 个片段。首页、画室和看图学画独立录音不受影响。
+1. 在项目根目录运行 `node delivery/voice-gpu/course.mjs`。从网页实际对白生成 `quality/.tmp/a100/index.json` 和 `course.json`。前者是 598 条课程及共用提示，后者排除了第一课已确认的 23 个片段。另生成 `extras.json`，包含首页、画室和看图学画的 103 条独立录音。
 2. 把 `course.json`、`batch.py`、`engine.py` 放到下文的远端配音目录。单条上下文模式用 `python batch.py --batch 14`。多句模式另需 ONNX 1.20.1，在远端用 `python prepare_multi.py` 为固定版本的模型生成支持多句输入的副本，再运行 `python batch.py --multi --batch 24`。本次在空闲的 80 GB A100 上使用 24 至 32 条一批。批量任务要给模型缓存留出额外空间，不能按单句阈值规划显存。
 3. 完整片段写入 `course/`。中断后使用相同参数继续，已保存且参数相同的片段会跳过。用 `--start` 和 `--limit` 限定范围。日志里的 RETRY 条目需检查。抽出需要重录的行写入另一份 JSON，调整表演提示或种子，以 `--input retakes.json --out retakes` 单独保存备选。
 4. 将 WAV 目录取回本地 `quality/.tmp/a100/`。按台词核对语音、语速和断句后，在该目录的 `selected.json` 中为每个编号指定所选 WAV 所在的子目录名，如 `{"B02":"course","B03":"retakes"}`。文件名须为对应编号加 .wav。试听原件的文件校验和及分段时间在 `stage.py` 中。
 5. 在本地使用 NumPy 和 soundfile 0.14 执行 `python delivery/voice-gpu/stage.py`，检查每段的格式、解码、峰值和慢速播放时限。加 `--apply` 才写入网页素材目录，并将首次替换前的文件保留在 `quality/.tmp/a100/previous/`。运行 `npm run voices` 更新清单。以上步骤不会打包或发布网页。
+
+## 首页、画室和看图学画
+
+1. 按全系列相同的环境配置上传 `extras.json`，执行 `python batch.py --multi --batch 28 --input extras.json --out voice103`。使用独立目录保存每轮补录，不要覆盖课程录音。
+2. 将 WAV 取回至 `quality/.tmp/a100/voice103/`。按编号检查缺漏、读音和异常停顿，在 `quality/.tmp/a100/extras-selected.json` 记录每条选中的目录名，如 `{"UI00":"voice103", ...}`。
+3. 用 `python delivery/voice-gpu/stage.py --extras` 校验录音。核对 `extras-report.json` 后再加 `--apply` 安装，最后运行 `npm run voices`。该模式不需要第一课试听文件，也不改动 598 条课程音频。
 
 ## 第一课试听
 

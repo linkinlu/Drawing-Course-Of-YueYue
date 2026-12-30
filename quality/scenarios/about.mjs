@@ -36,14 +36,22 @@ try{
   assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1))
   await page.screenshot({path:'quality/.tmp/about-'+width+'.png'})
   await button('返回家长工具').click()
-  await button('导出全部备份').waitFor()
+  await button('换设备').waitFor()
+  assert.equal(await page.getByRole('dialog').getByRole('link').count(),0)
+  assert.doesNotMatch(await page.getByRole('dialog').innerText(),/导出|检查|旧版|恢复区|备份/)
+  await button('换设备').click()
+  await button('从备份恢复').waitFor()
+  await button('返回家长工具').click()
   await button('关闭').click()
  }
- await page.goto(entry+'#restore')
- await page.reload()
- await button('家长工具').click()
- await button('检查备份文件').waitFor()
- assert.equal(await button('关于朵朵美术').count(),0)
+ for(const hash of ['#restore','#m01','#m01-restore']){
+  await page.goto(entry+hash)
+  await page.reload()
+  await button('全部课程').waitFor()
+  await button('家长工具').click()
+  await button('关于朵朵美术').waitFor()
+  assert.doesNotMatch(await page.locator('body').innerText(),/旧版|恢复区|测试稿/)
+ }
  assert.deepEqual(errors,[])
  console.log('About OK, support image:',withCode)
 }finally{await browser.close()}

@@ -8,6 +8,10 @@ const preview = JSON.parse(await readFile(new URL('./lesson01.json', import.meta
 const directions = Object.fromEntries(preview.map(row=>[row.id,row.instruct]))
 const actors = {朵朵:'serena',米粒:'vivian',糖糖:'sohee'}
 const special = {
+  UI00:'亲切的绘本老师第一次和小画家见面，微笑着打招呼。提到海底派对时轻快而期待，普通话清晰自然。',
+  UI01:'温柔的绘本老师在小朋友身旁，带着笑意，分句稍作停顿，清楚地指引孩子。',
+  UI02:'活泼的小猫女孩，声音清亮，普通话。俏皮地邀请小朋友一起找一找，发现时有点惊喜。',
+  UI03:'用标准普通话说，甜甜软软的小女孩，带着笑意向好朋友提问，再开心地邀请她去画室。',
   B02:directions.A01, B04:'活泼的小猫女孩，清亮的普通话。先安静听，发现自己肚子叫，忍不住笑起来。',
   B05:'标准普通话，甜甜软软的小女孩，兴奋地招呼大家仔细听。', B06:'温柔的绘本老师，轻快地模仿糖针落下的声音，笑着问孩子。',
   C02:'温柔的绘本老师微笑着讲故事，提到神秘客人时声音轻一点，充满期待。',
@@ -15,6 +19,8 @@ const special = {
 }
 function direction(key,role,words) {
   if (special[key]) return special[key]
+  if (key.startsWith('UV')) return '亲切的女老师跟小朋友轻声聊天，声音清晰放松，分句之间稍作停顿。'
+  if (key.startsWith('PIC')) return '温柔的绘本老师坐在孩子身边示范画画，普通话清楚自然，语速舒缓，动作之间稍作停顿。'
   if (role==='朵朵') {
     if (/^[ABC]H|^GT|^G\d/.test(key)) return directions.G02
     if (/^(GS|[ABC]P)/.test(key) || /抬起|点住|起笔|慢慢画/.test(words))
@@ -43,15 +49,18 @@ for(const lesson of catalog) {
     }
   }
 }
-const all = Object.entries(dialogue).filter(([id])=>! /^(PIC|UI|UV)/.test(id)).map(([id,{speaker:role,text}])=>{
+const lines = Object.entries(dialogue).map(([id,{speaker:role,text}])=>{
   const raw=text.replace(/[“”]/g,'').replace(/[1-9]/g, digit=>'零一二三四五六七八九'[digit])
   return {id,role,speaker:actors[role],text:raw+(/[。！？，…]$/.test(raw)?'':'。'),instruct:direction(id,role,text),lesson:lessons.get(id)??0}
 })
-if(catalog.length!==60 || all.some(row=>!row.speaker)) throw Error('Course list changed')
+const isExtra = row=>/^(PIC|UI|UV)/.test(row.id)
+const all = lines.filter(row=>!isExtra(row))
+const extras = lines.filter(isExtra).sort((a,b)=>b.id[0].localeCompare(a.id[0])||a.id.localeCompare(b.id,'en',{numeric:true}))
+if(catalog.length!==60 || all.length!==598 || extras.length!==103 || lines.some(row=>!row.speaker)) throw Error('Course list changed')
 const reused = new Set([...Array.from({length:22},(_,i)=>'A'+String(i+1).padStart(2,'0')).filter(k=>!['A09','A14'].includes(k)),'AH7','AH8','G02'])
 const queue = all.filter(row=>!reused.has(row.id)).sort((a,b)=>(a.lesson||61)-(b.lesson||61))
 await mkdir(out,{recursive:true})
-for (const [file, rows] of [['course.json',queue],['index.json',all]]) {
+for (const [file, rows] of [['course.json',queue],['index.json',all],['extras.json',extras]]) {
   await writeFile(new URL(file,out),JSON.stringify(rows,null,2)+'\n')
   console.log(fileURLToPath(new URL(file,out)),rows.length)
 }
