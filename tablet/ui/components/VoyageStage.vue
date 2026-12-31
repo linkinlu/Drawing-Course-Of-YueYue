@@ -1,16 +1,19 @@
 <script setup lang="ts">
 import type {Role} from '../../domain/course/acting.ts'
 import type {Art} from '../../domain/session/model.ts'
+import DreamPicture from './DreamPicture.vue'
+import type {Dream} from '../../../content/lessons/dreamArt.ts'
 import InkStage from './InkStage.vue'
 import Actor from './Actor.vue'
 import Picture from './Picture.vue'
 import VoyageCard from './VoyageCard.vue'
-defineProps<{lesson:number;time:number;progress:number;previous?:Art;role:Role;output?:Art;paused:boolean;finished:boolean}>()
+defineProps<{lesson:number;dream?:Dream;time:number;progress:number;previous?:Art;role:Role;output?:Art;paused:boolean;finished:boolean}>()
 </script>
 <template>
  <button class="travel" aria-label="再听一次故事">
   <div class="page">
    <InkStage v-if="finished&&output" :art="output" :time="progress"/>
+   <DreamPicture v-else-if="dream" :art="dream"/>
    <VoyageCard v-else :lesson="lesson" :time="progress"/>
    <div class="memory" v-if="!finished&&previous&&progress<.52" :style="{opacity:Math.min(1,(.52-progress)*8),transform:'rotate(-8deg) translateY('+(-8*progress)+'%)'}"><Picture :art="previous" small/></div>
   </div>

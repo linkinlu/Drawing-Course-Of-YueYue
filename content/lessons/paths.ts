@@ -1,3 +1,4 @@
+import {dreamArt} from './dreamArt.ts'
 import {layerKey,voyage} from './voyage.ts'
 // All coordinates are on the 1000 × 750 sheet. Every separate array is a pen lift.
 export type Path=number[][]
@@ -31,4 +32,5 @@ export const paths:Record<string,Path[]>={
   antenna:[[[574,235],[551,179]],[[643,237],[674,183]]],
   bubbles:[oval(753,177,30,30),oval(817,112,20,20)]
 }
+for(const d of dreamArt)d.keys.forEach((id,i)=>{paths[id]=d.layers[i]})
 for(const {key,layers} of voyage)layers.forEach((layer,i)=>{paths[layerKey(key,i)]=layer})

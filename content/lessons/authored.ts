@@ -66,7 +66,7 @@ for(const {lesson,key,title} of voyage){
  // Only keep story beats that still fit the new subject and drawing goal.
  const bridge=[4,5,6,7,8,9,12,14,15,16,17,18,19,21,22,23,26,27,28,29,32,33,35,36,38,39,42,43,44,46,48,49,53,54,56,59,60]
  const lead=bridge.includes(lesson)?key+'01 ':lesson===13?'V1301 V1302 ':''
- const story=lead+plan.intro+(({16:' V1602',40:' ZA9022',41:' W4101',55:' W5501',60:' ZA9000'} as Record<number,string>)[lesson]||'')
+ const story=lead+plan.intro+(({16:' V1602',40:' ZA9022',41:' W4101',55:' W5501',60:' ZA9100'} as Record<number,string>)[lesson]||'')
  const objective=plan.skill+' · '+studioLines[plan.free].text
  catalog.push({lesson,lessonId:'L'+String(lesson).padStart(2,'0'),version:'1.0-web.1',title,objective,artwork:title,prep:[],
   scenes:[

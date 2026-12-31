@@ -1,3 +1,4 @@
+import {dreamLines} from '../lessons/dreamScripts.ts'
 import {studioLines} from '../lessons/studies.ts'
 import {pictureLines} from '../pictures/narration.ts'
 import {workshopLines} from './workshops.ts'
@@ -6,6 +7,7 @@ import {adventureLines} from './adventures.ts'
 export const lines:Record<string,{speaker:string;text:string}> = {
   ...adventureLines(),
   ...studioLines,
+  ...dreamLines,
   ...pictureLines,
   ...workshopLines(),
   VB05: {speaker:"朵朵",text:"今天的三幅画，合成一本故事书啦。点小书，翻开看看吧。"},

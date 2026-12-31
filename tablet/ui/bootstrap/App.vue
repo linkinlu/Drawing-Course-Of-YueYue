@@ -194,7 +194,7 @@ onUnmounted(()=>window.removeEventListener('beforeunload',unload))
     </header>
     <div class="filters"><button v-for="name of groups" :key="name" :aria-pressed="name===filter" @click="openChapter=undefined;filter=name">{{name}}</button></div>
     <GrowthBook v-if="filter==='成长记'" :book="book" @view="view"/>
-    <AlbumShelf v-else-if="filter==='故事绘本'" :works="gallery" :start="openChapter" @map="navigate('map')" @close="openChapter=undefined"/>
+    <AlbumShelf v-else-if="filter==='故事绘本'" :works="gallery" :sessions="book.sessions" :start="openChapter" @map="navigate('map')" @close="openChapter=undefined"/>
     <div class="gallery" v-else-if="works.length">
       <button v-for="a in works" :key="a.id" @click="view(a)">
        <div><Picture :art="a" small/></div>

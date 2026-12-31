@@ -2,13 +2,14 @@
 import {computed,onMounted,onUnmounted,ref,watch} from 'vue'
 import {BookOpen,ChevronLeft,ChevronRight,Map,Pause,Play,RotateCcw,X} from 'lucide-vue-next'
 import {albums} from '../../domain/session/albums.ts'
-import type {Art} from '../../domain/session/model.ts'
+import {dreamScripts} from '../../../content/lessons/dreamScripts.ts'
+import type {Art,Session} from '../../domain/session/model.ts'
 import {packFor} from '../../../content/lessons/catalog.ts'
 import {sequence,useLesson} from '../../runtime/playback/lesson.ts'
 import InkStage from './InkStage.vue'
 import Picture from './Picture.vue'
 
-const props=defineProps<{works:Art[];start?:number}>()
+const props=defineProps<{works:Art[];sessions:Session[];start?:number}>()
 const emit=defineEmits<{map:[];close:[]}>()
 const shelf=computed(()=>albums(props.works))
 const selected=ref<number>(),page=ref(0)
@@ -19,6 +20,10 @@ const {cue,index,status,time}=story
 const cues=computed(()=>{
  const lesson=current.value?.base
  if(!lesson)return []
+ if(lesson===60){
+  const choice=props.sessions.find(s=>s.id===current.value?.session)?.dream
+  if(choice!==undefined)return [dreamScripts[choice].end,'ZA9023']
+ }
  return packFor(lesson).scenes.filter(s=>s.layout==='finale').flatMap(s=>s.cues)
 })
 const clock=computed(()=>(index.value+time.value)/Math.max(1,cues.value.length))

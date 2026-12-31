@@ -4,6 +4,7 @@ import {readFileSync,writeFileSync,readdirSync} from 'node:fs'
 import {gzipSync} from 'node:zlib'
 import {resolve} from 'node:path'
 import {catalog,scenesOf} from '../../content/lessons/catalog.ts'
+import {dreamLines} from '../../content/lessons/dreamScripts.ts'
 import {dialogue} from '../../content/common/dialogue.ts'
 import {inspect} from '../../tablet/domain/course/validate.ts'
 
@@ -66,6 +67,14 @@ const groups=chapters.map((file,i)=>{
    assigned.add(key)
    for(const url of byText.get(dialogue[key].text))urls.add(url)
   }
+ }
+ // Branch-specific narration is resolved from the session at playback.
+ if(catalog.slice(i*3,i*3+3).some(p=>p.lesson===60)){
+   for(const [id,line] of Object.entries(dreamLines)){
+     if(!clips.has(id))throw Error('Missing dream narration: '+id)
+     assigned.add(id)
+     for(const url of byText.get(line.text))urls.add(url)
+   }
  }
  return [...urls]
 })

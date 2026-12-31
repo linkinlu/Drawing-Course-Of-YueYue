@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import {computed,ref,watch,onMounted,onUnmounted,nextTick,shallowRef} from 'vue'
 import {House,BookOpen,Images,Check,Expand,Shrink,ArrowRight,Scan,Lightbulb,RotateCw,Play,Pause,X,Pencil,Volume2,VolumeX} from 'lucide-vue-next'
-import {dreams,studies} from '../../../../content/lessons/studies.ts'
+import {dreamArt,forDream} from '../../../../content/lessons/dreamArt.ts'
+import DreamPicture from '../../components/DreamPicture.vue'
 import {ability,methods,reflection,support,type Observation} from '../../../domain/practice/growth.ts'
 import SketchIdea from '../../components/SketchIdea.vue'
 import {layerKey,voyage} from '../../../../content/lessons/voyage.ts'
@@ -32,12 +33,21 @@ const props=defineProps<{lib:ReturnType<typeof useLibrary>;sid?:string;studio?:A
 const emit=defineEmits<{leave:['home'|'gallery'];next:[Lesson,boolean];album:[number];mode:[Mode]}>()
 const {book,state,edit,transact,blocking,flush}=props.lib
 const session=computed(()=>book.value.sessions.find(s=>s.id===props.sid))
-const scene=computed(()=>session.value?current(session.value):undefined)
+const dream=computed(()=>session.value?.lesson===60&&session.value.dream!==undefined?dreamArt[session.value.dream]:undefined)
+const scene=computed(()=>{
+ if(!session.value)return
+ const step=current(session.value)
+ return dream.value?forDream(step,dream.value):step
+})
 const paper=computed(()=>session.value?.mode==='paper')
 const trip=computed(()=>voyage.find(t=>t.lesson===session.value?.lesson))
 const previous=computed(()=>{
  const t=trip.value
  if(!t)return []
+ if(dream.value){
+   const i=dream.value.keys.indexOf(scene.value?.path||'')
+   return dream.value.keys.slice(0,Math.max(0,i))
+ }
  const k=t.layers.findIndex((_,i)=>scene.value?.path===layerKey(t.key,i))
  return Array.from({length:Math.max(0,k)},(_,i)=>layerKey(t.key,i))
 })
@@ -50,7 +60,7 @@ const split=computed(()=>['split','reference'].includes(scene.value?.layout||'')
 const reference=computed(()=>scene.value?.layout==='reference')
 const guided=computed(()=>paper.value?undefined:scene.value?.rule)
 const tries=computed(()=>guided.value?session.value?.attempts[guided.value]:undefined)
-const last=computed(()=>session.value&&scene.value===packFor(session.value.lesson).scenes.at(-1))
+const last=computed(()=>session.value&&scene.value?.id===packFor(session.value.lesson).scenes.at(-1)?.id)
 const sub=computed(()=>scene.value?.checkpoint&&!position.value?.part)
 // A checkpoint invites a tap before its timed reveal.
 // Replaying a character or taking the optional warm-up is never mandatory.
@@ -99,11 +109,11 @@ const lessonSkill=computed(()=>scene.value&&session.value?ability(session.value.
 const level=computed(()=>session.value&&scene.value?support(book.value,session.value,scene.value):1)
 const openStudy=computed(()=>!!trip.value&&split.value)
 const asked=computed(()=>hint.value||!!position.value?.helpCount)
-const seeExample=computed(()=>!openStudy.value||asked.value||level.value<3||active.value||partial.value||holdLayout.value)
+const seeExample=computed(()=>!openStudy.value||!!dream.value&&paper.value||asked.value||level.value<3||active.value||partial.value||holdLayout.value)
 const miniMap=computed(()=>openStudy.value&&!seeExample.value&&level.value===4)
 const referencePane=computed(()=>!paper.value&&(slip.value||split.value&&(seeExample.value||miniMap.value)))
 const assist=computed(()=>openStudy.value&&!active.value&&!partial.value&&(asked.value||level.value<=2)&&!!guideStroke.value)
-const choiceLabel=computed(()=>session.value?.dream!==undefined?dreams[session.value.dream]:'')
+const choiceLabel=computed(()=>dream.value?.title||'')
 const strategy=computed(()=>scene.value?.finalWork?'自由创作':asked.value?'看示范':methods[level.value])
 async function chooseDream(index:number){
  if(!guard()||!choosing.value)return
@@ -181,7 +191,7 @@ const p3=computed(()=>!paper.value&&scene.value?.id==='3-03')
 const caption=computed(()=>{
  const s=scene.value;if(!s)return []
  let ids=(paper.value?s.paperCues:s.cues).slice()
- if(s.id==='60-02'&&session.value?.dream!==undefined)ids.unshift('ZA'+(9001+session.value.dream))
+
  if(paper.value&&ids[0]==='VB02')ids=['VB04']
  // These two old recordings ask for a button press before drawing.
  if(s.id==='2-07'||s.id==='3-04')ids=ids.filter(id=>id!=='B21'&&id!=='C10'&&id!=='C11')
@@ -207,6 +217,7 @@ const path=computed(()=>{
 const paperUnder=computed(()=>{
  const s=session.value,step=scene.value
  if(!s||!step||!paper.value)return []
+ if(dream.value)return previous.value
  const rows=paperScenes(packFor(s.lesson))
  const under:string[]=[]
  for(const row of rows){
@@ -312,7 +323,7 @@ const bubble=computed(()=>{
  if(status.value==='paused')return '停在这里，点我继续'
  if(feedback.value)return feedback.value
  if(theatre.value)return choosing.value?'选一个梦想':actionHint.value
- if(single.value>=0)return active.value?movement.value:lines.GT25.text
+ if(single.value>=0)return dream.value?shown.value?.text:active.value?movement.value:lines.GT25.text
  if(running.value)return shown.value?.text
  return actionHint.value
 })
@@ -368,7 +379,7 @@ function show(ids:string[],draw=false,slow=false,one?:number){
  const plan=sequence(ids,draw||scene.value?.id==='3-03'?path.value:undefined,one)
  if(guided.value==='H2'&&book.value.skills.slant&&!tries.value&&!slow)plan.unshift(...sequence(['UV17']))
  if(pass.value){plan.unshift(...sequence([pass.value]));pass.value=''}
- const description=one===undefined?'':strokePrompt(one,strokes.value[one])
+ const description=one===undefined||dream.value?'':strokePrompt(one,strokes.value[one])
  play(plan,slow,description)
 }
 function replay(slow=false){
@@ -381,13 +392,13 @@ function replay(slow=false){
 function study(n:number){
  if(busy.value||n<0||n>=strokes.value.length)return
  if(openStudy.value)markHelp()
- show(caption.value.slice(0,1),true,true,n)
+ show(dream.value?caption.value:caption.value.slice(0,1),true,true,n)
 }
 function myTurn(){
  stop();single.value=-1;demonstrating.value=false
  if(reference.value){void proceed();return}
  if(tries.value?.feedback)feedback.value=tries.value.feedback==='unsure'?lines.GT26.text:tries.value.count===2?lines.GT27.text:lines[tries.value.feedback]?.text
- if(!reference.value)say(feedback.value||actionHint.value||'')
+ if(!reference.value&&!dream.value)say(feedback.value||actionHint.value||'')
  suggest()
 }
 watch(status,(v,old)=>{
@@ -430,6 +441,7 @@ function listen(){
  if(muted.value)mute()
  if(status.value==='paused'){resume();return}
  if(single.value>=0){study(single.value);return}
+ if(dream.value&&openStudy.value){replay();return}
  if(openStudy.value&&!asked.value&&level.value>=4){show(caption.value);return}
  if(running.value){replay(hint.value);return}
  say(theatre.value?shown.value.text:bubble.value||'')
@@ -456,6 +468,7 @@ function reset(){
  warm.value=newArt(0,'热身')
  workName.value='';advised.value=false
  if(!scene.value){say(lines.UV1.text);return}
+ if(dream.value&&openStudy.value){replay();return}
  if(openStudy.value&&!asked.value&&level.value>=4){show(caption.value);return}
  if(paper.value){replay();return}
  if(painting.value){
@@ -507,7 +520,7 @@ function setArt(a:Art,fromReference=false){
 function commit(op:Stroke){
  const s=session.value
  if(!allowInk.value||single.value>=0||active.value||blocking.value||modal.value||(!cursor.value&&op.kind==='erase'))return
- const a=art.value||newArt(s!.lesson,packFor(s!.lesson).artwork,s!.id)
+ const a=art.value||newArt(s!.lesson,dream.value?.title||packFor(s!.lesson).artwork,s!.id)
  const fromReference=reference.value&&op.kind==='draw'
  const step=fromReference?packFor(s!.lesson).scenes[packFor(s!.lesson).scenes.indexOf(scene.value!)+1]:scene.value
  const history=append(a.ops,a.cursor,{...op,id:uid(),step:step?.id})
@@ -533,7 +546,7 @@ function move(by:number){
 async function help(){
  if(!guard()||active.value)return
  if(painting.value){markHelp();show(caption.value,false,true);return}
- if(scene.value?.finalWork&&trip.value){markHelp();show(['ZA9021']);return}
+ if(scene.value?.finalWork&&trip.value){markHelp();show(dream.value?caption.value:['ZA9021']);return}
  const s=scene.value!
  const ok=await update(session=>{
    const p=pos(session);p.helpCount++
@@ -549,7 +562,7 @@ async function help(){
  if(s.id==='3-07')example.value='present'
  if(s.id==='1-07')example.value='dots'
  if(guided.value==='S1'&&book.value.skills.short&&position.value!.helpCount===1)cue='BH5'
- show(cue?[cue]:caption.value,true,true)
+ show(dream.value?caption.value:cue?[cue]:caption.value,true,true)
 }
 async function decide(action:'submit'|'skip'|'self'){
  let code=''
@@ -586,7 +599,7 @@ async function proceed(action:'submit'|'skip'|'self'='submit',useWarm=false){
  }
  if(last.value){await leave('home',true);return}
  if(guided.value){await decide(action);return}
- if(trip.value&&split.value&&!drawn.value&&!invited.value&&scene.value?.id!=='60-02'){
+ if(trip.value&&split.value&&!drawn.value&&!invited.value&&!dream.value){
    invited.value=true;advised.value=true;if(level.value<=2)hint.value=true;message('UV25');return
  }
  await update(s=>{
@@ -651,14 +664,15 @@ async function another(alt=false){
     <svg v-else viewBox="0 0 1000 750" class="sample">
      <BaseArt :base="scene?.id==='3-04'?0:session?.lesson||0"/>
      <Trail :under="previous" :name="path" :fraction="fraction" :playing="active||partial" still/>
-    </svg><b>{{miniMap?'看看位置':session?.lesson===60?'太空示例':'老师示范'}}</b>
+    </svg><b>{{miniMap?'看看位置':choiceLabel||'老师示范'}}</b>
    </div>
    <div class="work" :data-scene="scene?.id">
     <SketchIdea v-if="choosing" pick topic="未来的我" skill="想象" :disabled="blocking" @choose="chooseDream"/>
-    <VoyageStage v-else-if="theatre&&trip" :lesson="trip.lesson" :progress="sceneProgress" :previous="memory" :role="speaker" :time="frame?time:1" :output="output" :finished="finale" :paused="status==='paused'" @click="replay()"/>
+    <VoyageStage v-else-if="theatre&&trip" :dream="dream" :lesson="trip.lesson" :progress="sceneProgress" :previous="memory" :role="speaker" :time="frame?time:1" :output="output" :finished="finale" :paused="status==='paused'" @click="replay()"/>
     <StoryStage v-else-if="theatre" :id="scene!.id" :cue="frame?.id||caption.at(-1)!" :time="frame?time:1" :index="frame?roleCue:caption.length-1" :progress="progress" :output="output" :kind="session?.result?.kind" :paused="status==='paused'" @tap="tapStage" @seek="seek"/>
     <template v-else-if="paper">
      <SketchIdea v-if="openStudy&&!seeExample" :skill="lessonSkill" :topic="scene!.title" :paused="status==='paused'"/>
+     <DreamPicture v-else-if="dream&&!path" :art="dream"/>
      <VoyageCard v-else-if="trip&&!path" :lesson="trip.lesson"/>
      <svg v-else viewBox="0 0 1000 750" class="paper-example" aria-label="纸上跟画示范">
       <Trail :under="paperUnder" :name="path" :fraction="fraction" :playing="active||partial" still/>
@@ -713,7 +727,7 @@ async function another(alt=false){
   </div>
   <template v-if="paper&&!theatre">
     <button v-if="running" class="action" @click="status==='paused'?resume():pause()"><Pause v-if="status==='playing'"/><Play v-else/>{{status==='playing'?'暂停':'继续'}}</button>
-    <button class="action" :disabled="blocking" @click="markHelp();replay(true)"><RotateCw/>{{session.lesson===60&&split?'太空示例':'慢慢看'}}</button>
+    <button class="action" :disabled="blocking" @click="markHelp();replay(true)"><RotateCw/>慢慢看</button>
     <div v-if="single>=0" class="strip-controls">
      <button class="action" aria-label="上一笔" :disabled="!single" @click="study(single-1)">‹</button>
      <button class="action" @click="study(single)">第 {{single+1}} 笔</button>
@@ -742,8 +756,8 @@ async function another(alt=false){
    <input v-if="naming" v-model="workName" class="work-name" aria-label="给画起名字" maxlength="20" placeholder="给画起名（选填）" @keydown.enter="($event.target as HTMLInputElement).blur()"/>
    <button v-if="retry" class="action" :disabled="toolsOff" @click="retryHere"><Pencil/>再试一次</button>
    <button v-else-if="(path||painting)&&!theatre&&(!openStudy||seeExample)" class="action" :disabled="toolsOff" @click="markHelp();replay()"><RotateCw/>再看一遍</button>
-   <button v-if="manualAllowed&&!reference&&(session.lesson!==60||seeExample)" class="action" :disabled="toolsOff" @click="study(0)"><Pencil/>一笔一笔看</button>
-   <button v-if="scene?.help" class="action" :disabled="toolsOff" @click="help"><Lightbulb fill="#ffdf74"/>{{carry?'慢慢看':session.lesson===60&&split?'太空示例':'帮帮我'}}</button>
+   <button v-if="manualAllowed&&!reference" class="action" :disabled="toolsOff" @click="study(0)"><Pencil/>一笔一笔看</button>
+   <button v-if="scene?.help" class="action" :disabled="toolsOff" @click="help"><Lightbulb fill="#ffdf74"/>{{carry?'慢慢看':dream&&split?'看示范':'帮帮我'}}</button>
    <button class="action" v-if="p3" :disabled="toolsOff" @click="proceed('submit',true)">试一笔</button>
    <button class="action" v-if="tries?.unsure" :disabled="toolsOff" @click="proceed('self')">自己确认</button>
    <button class="action" v-if="tries?.allow&&!tries.unsure" :disabled="toolsOff" @click="proceed('skip')">先往下看</button>

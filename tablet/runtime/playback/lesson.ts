@@ -19,6 +19,12 @@ const beats:Record<string,number>={
 }
 export function sequence(ids:string[],name?:string,one?:number):Frame[]{
  const strokes=paths[name||'']||[]
+ // Dream boards have a dedicated recording for each pen lift, including single-stroke replay.
+ if(name?.startsWith('dream-')&&ids.length===strokes.length){
+   const frames=ids.map((id,i)=>({id,from:i/ids.length,to:(i+1)/ids.length,
+     ms:Math.max(1850,Math.min(5700,lengthOf(strokes[i])*3.4),lines[id].text.length*192)}))
+   return one===undefined?frames:[frames[one]]
+ }
  if(one!==undefined&&strokes[one])return [{id:ids[0],from:one/strokes.length,to:(one+1)/strokes.length,ms:Math.max(2800,lengthOf(strokes[one])*6)}]
  let last=0
  return ids.map((id,i)=>{
